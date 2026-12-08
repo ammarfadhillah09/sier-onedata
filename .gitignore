@@ -35,6 +35,11 @@ yarn-error.log*
 
 # vercel
 .vercel
+.claude/
+.cursor/
+.agents/
+.devin/
+!.env.example
 
 # typescript
 *.tsbuildinfo
