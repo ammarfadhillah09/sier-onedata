@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  IT_ADMIN
+  BISNIS
+  ASET
+  UTILITAS
+  SEKRETARIAT
+}
+
+enum Division {
+  BISNIS
+  ASET
+  UTILITAS
+}
+
+enum TenantStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum OccupancyStatus {
+  OCCUPIED
+  VACANT
+  RESERVED
+}
+
+enum UtilityType {
+  WATER
+  ELECTRICITY
+  IPAL
+}
+
+enum ConflictType {
+  NONE
+  DUPLICATE_TENANT
+  DOUBLE_KAVLING
+  FORMAT_MISMATCH
+}
+
+enum ValidationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  password_hash        String
+  full_name            String
+  role                 Role
+  is_active            Boolean   @default(true)
+  set_password_token   String?   @unique
+  set_password_expires DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  submitted_validations ValidationGate[] @relation("SubmittedValidations")
+  reviewed_validations  ValidationGate[] @relation("ReviewedValidations")
+  audit_logs            AuditLog[]
+
+  @@map("users")
+}
+
+model Tenant {
+  id               String       @id @default(cuid())
+  sier_tenant_code String       @unique
+  legal_name       String
+  nib_npwp         String?      @unique
+  industry_sector  String
+  status           TenantStatus @default(ACTIVE)
+  created_at       DateTime     @default(now())
+  updated_at       DateTime     @updatedAt
+
+  locations       Location[]
+  code_mappings   CodeMapping[]
+  utility_records UtilityRecord[]
+
+  @@map("tenants")
+}
+
+model Location {
+  id                String          @id @default(cuid())
+  sier_kavling_code String          @unique
+  zone_block        String
+  area_sqm          Float
+  occupancy_status  OccupancyStatus @default(VACANT)
+  tenant_id         String?
+  created_at        DateTime        @default(now())
+  updated_at        DateTime        @updatedAt
+
+  tenant          Tenant?         @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  utility_records UtilityRecord[]
+
+  @@index([tenant_id])
+  @@map("locations")
+}
+
+model CodeMapping {
+  id               String   @id @default(cuid())
+  tenant_id        String
+  division         Division
+  local_code       String
+  local_name_alias String
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@unique([division, local_code])
+  @@index([tenant_id])
+  @@map("code_mappings")
+}
+
+model UtilityRecord {
+  id             String      @id @default(cuid())
+  tenant_id      String
+  location_id    String
+  utility_type   UtilityType
+  meter_number   String
+  monthly_usage  Float
+  billing_period String
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [location_id], references: [id], onDelete: Cascade)
+
+  @@unique([meter_number, billing_period])
+  @@index([tenant_id])
+  @@index([location_id])
+  @@map("utility_records")
+}
+
+model ValidationGate {
+  id              String           @id @default(cuid())
+  submitted_by    String
+  source_division Role
+  payload_json    Json
+  conflict_type   ConflictType     @default(NONE)
+  conflict_detail String?
+  status          ValidationStatus @default(PENDING)
+  reviewed_by     String?
+  reviewed_at     DateTime?
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
+
+  submitter User  @relation("SubmittedValidations", fields: [submitted_by], references: [id])
+  reviewer  User? @relation("ReviewedValidations", fields: [reviewed_by], references: [id])
+
+  @@index([submitted_by])
+  @@index([status])
+  @@map("validation_gates")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actor_id    String
+  action      String
+  entity_type String
+  entity_id   String
+  before_json Json?
+  after_json  Json?
+  hmac_hash   String
+  created_at  DateTime @default(now())
+
+  actor User @relation(fields: [actor_id], references: [id])
+
+  @@index([entity_type, entity_id])
+  @@index([created_at])
+  @@map("audit_logs")
+}
