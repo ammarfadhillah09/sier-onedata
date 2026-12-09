@@ -3,6 +3,10 @@ import { ValidationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
+import {
+  promoteApprovedValidation,
+  type ValidationPromotionSummary,
+} from "@/lib/validation-promotion";
 import type {
   ApiResponse,
   ReviewValidationRequest,
@@ -22,10 +26,12 @@ export async function PATCH(
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  let body: ReviewValidationRequest;
+  let body: ReviewValidationRequest & { resolved_kavling?: string };
 
   try {
-    body = (await req.json()) as ReviewValidationRequest;
+    body = (await req.json()) as ReviewValidationRequest & {
+      resolved_kavling?: string;
+    };
   } catch {
     return NextResponse.json<ApiResponse<null>>(
       {
@@ -52,9 +58,25 @@ export async function PATCH(
   }
 
   try {
-    const updated = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
       const existing = await tx.validationGate.findUnique({ where: { id } });
-      if (!existing) return null;
+      if (!existing) {
+        return { kind: "not_found" as const };
+      }
+
+      if (existing.status !== ValidationStatus.PENDING) {
+        return {
+          kind: "already_reviewed" as const,
+          currentStatus: existing.status,
+        };
+      }
+
+      let promoted: ValidationPromotionSummary | null = null;
+      if (body.status === "APPROVED") {
+        promoted = await promoteApprovedValidation(tx, existing, {
+          resolvedKavling: body.resolved_kavling,
+        });
+      }
 
       const next = await tx.validationGate.update({
         where: { id },
@@ -86,13 +108,14 @@ export async function PATCH(
           status: next.status,
           reviewed_by: auth.user.id,
           note: body.note ?? null,
+          ...(promoted ? { promoted_master_data: promoted } : {}),
         },
       });
 
-      return next;
+      return { kind: "ok" as const, updated: next };
     });
 
-    if (!updated) {
+    if (outcome.kind === "not_found") {
       return NextResponse.json<ApiResponse<null>>(
         {
           success: false,
@@ -106,9 +129,23 @@ export async function PATCH(
       );
     }
 
+    if (outcome.kind === "already_reviewed") {
+      return NextResponse.json<ApiResponse<null>>(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: "ALREADY_REVIEWED",
+            message: `Antrean validasi sudah berstatus ${outcome.currentStatus} dan tidak dapat diproses ulang.`,
+          },
+        },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json<ApiResponse<ValidationGateDTO>>({
       success: true,
-      data: toValidationGateDTO(updated),
+      data: toValidationGateDTO(outcome.updated),
       error: null,
     });
   } catch (err) {
