@@ -63,53 +63,53 @@ function AktivasiFormInner() {
 
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#083B70]">
             Buat Kata Sandi Baru
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
             Lengkapi aktivasi akun PIC sebelum mengakses portal kerja
             SIER-OneData.
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+        <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
           Aktivasi PIC
         </span>
       </div>
 
       {/* Invited PIC Summary Card */}
-      <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
+      <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="font-bold text-slate-900">{invitedName}</span>
-          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#0B4A82]">
+          <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#0B4A82]">
             {getRoleLabel(invitedRole)}
           </span>
         </div>
-        <p className="font-mono text-[11px] text-slate-600">{invitedEmail}</p>
+        <p className="font-mono text-xs text-slate-600">{invitedEmail}</p>
       </div>
 
       {activated ? (
-        <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 space-y-2">
+        <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2 leading-relaxed">
           <div className="flex items-center gap-2 font-bold">
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             <span>Kata Sandi Akun PIC Terkonfirmasi</span>
           </div>
-          <p className="text-emerald-800 leading-relaxed">
+          <p className="text-emerald-800">
             Mengalihkan ke halaman masuk portal SIER-OneData...
           </p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
           <div>
             <label
               htmlFor="new-password"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-sm font-semibold text-slate-800 mb-2"
             >
               Kata Sandi Baru
             </label>
             <div className="relative">
-              <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="new-password"
                 type={showPassword ? "text" : "password"}
@@ -117,12 +117,12 @@ function AktivasiFormInner() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimal 10 karakter"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-10 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-11 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-slate-700"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" />
@@ -133,7 +133,7 @@ function AktivasiFormInner() {
             </div>
 
             {/* Strength Meter */}
-            <div className="mt-2 grid grid-cols-4 gap-1.5">
+            <div className="mt-2.5 grid grid-cols-4 gap-2">
               {[1, 2, 3, 4].map((step) => (
                 <div
                   key={step}
@@ -147,17 +147,17 @@ function AktivasiFormInner() {
                 />
               ))}
             </div>
-            <div className="mt-2 space-y-1 text-[11px]">
+            <div className="mt-2.5 space-y-1 text-xs">
               <p
                 className={
-                  checks.minLen ? "text-emerald-700 font-medium" : "text-slate-500"
+                  checks.minLen ? "text-emerald-700 font-semibold" : "text-slate-600"
                 }
               >
                 {checks.minLen ? "✓" : "•"} Minimal 10 karakter
               </p>
               <p
                 className={
-                  checks.complex ? "text-emerald-700 font-medium" : "text-slate-500"
+                  checks.complex ? "text-emerald-700 font-semibold" : "text-slate-600"
                 }
               >
                 {checks.complex ? "✓" : "•"} Kombinasi huruf besar, angka &amp;
@@ -169,12 +169,12 @@ function AktivasiFormInner() {
           <div>
             <label
               htmlFor="confirm-password"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
+              className="block text-sm font-semibold text-slate-800 mb-2"
             >
               Konfirmasi Kata Sandi Baru
             </label>
             <div className="relative">
-              <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="confirm-password"
                 type={showPassword ? "text" : "password"}
@@ -182,12 +182,12 @@ function AktivasiFormInner() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Ulangi kata sandi baru"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
             {confirmPassword.length > 0 && (
               <p
-                className={`mt-1.5 text-[11px] font-medium ${
+                className={`mt-2 text-xs font-semibold ${
                   checks.matches ? "text-emerald-700" : "text-red-600"
                 }`}
               >
@@ -198,7 +198,7 @@ function AktivasiFormInner() {
             )}
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 cursor-pointer">
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 leading-relaxed cursor-pointer">
             <input
               type="checkbox"
               checked={consentChecked}
@@ -214,7 +214,7 @@ function AktivasiFormInner() {
           <button
             type="submit"
             disabled={!canSubmit}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-2.5 px-4 transition-colors shadow-xs disabled:opacity-45"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-3 px-4 transition-colors shadow-xs disabled:opacity-45"
           >
             <span>Simpan Kata Sandi &amp; Masuk ke Portal</span>
             <ArrowRight className="h-4 w-4" />
@@ -222,7 +222,7 @@ function AktivasiFormInner() {
         </form>
       )}
 
-      <p className="mt-5 text-center text-[11px] text-slate-500">
+      <p className="mt-6 text-center text-xs text-slate-600">
         Sudah memiliki kata sandi aktif?{" "}
         <Link
           href="/login"
@@ -264,7 +264,7 @@ export default function AktivasiPage() {
     >
       <Suspense
         fallback={
-          <div className="py-12 text-center text-xs text-slate-500">
+          <div className="py-12 text-center text-sm text-slate-600">
             Memuat formulir aktivasi akun PIC...
           </div>
         }
