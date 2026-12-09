@@ -3,8 +3,9 @@
 :root {
   --background: #f4f7fa;
   --foreground: #0f172a;
-  --sier-navy: #0b2c52;
-  --sier-navy-dark: #071e3a;
+  --sier-navy: #0b4a82;
+  --sier-navy-deep: #083b70;
+  --sier-navy-dark: #06284f;
   --sier-blue: #1d5fa7;
   --font-geist-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-geist-mono: "JetBrains Mono", "Cascadia Code", ui-monospace,
@@ -24,6 +25,11 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Subtle corporate scrollbars */

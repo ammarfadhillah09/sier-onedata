@@ -10,17 +10,19 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Eye,
   FileSpreadsheet,
   FileText,
   MapPin,
   ShieldCheck,
-  TrendingUp,
+  X,
 } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -34,6 +36,42 @@ import { ROLE_META } from "@/lib/rbac";
 
 const emptySubscribe = () => () => {};
 
+function HealthScoreRing({ score }: { score: number }) {
+  const clamped = Math.min(100, Math.max(0, score));
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div className="relative h-14 w-14 shrink-0 flex items-center justify-center">
+      <svg className="h-14 w-14 -rotate-90" viewBox="0 0 56 56">
+        <circle
+          cx="28"
+          cy="28"
+          r={radius}
+          fill="none"
+          stroke="#E2E8F0"
+          strokeWidth="5"
+        />
+        <circle
+          cx="28"
+          cy="28"
+          r={radius}
+          fill="none"
+          stroke={clamped >= 80 ? "#059669" : "#D97706"}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+        />
+      </svg>
+      <span className="absolute text-[11px] font-bold text-[#083B70] tabular-nums">
+        {clamped}%
+      </span>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { tenants, locations, utilities, dashboardStats, loading, error } =
@@ -43,7 +81,16 @@ export default function DashboardPage() {
     () => true,
     () => false
   );
+
+  const [period, setPeriod] = useState("November 2026");
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+
+  // Modal Rekap Laporan Konsolidasi (Mockup Page 10)
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportFormat, setReportFormat] = useState<"pdf" | "xlsx">("pdf");
+  const [includeSummary, setIncludeSummary] = useState(true);
+  const [includeCompliance, setIncludeCompliance] = useState(true);
+  const [includeTenants, setIncludeTenants] = useState(true);
 
   const handleExportExcel = () => {
     exportDashboardExcel(
@@ -63,53 +110,86 @@ export default function DashboardPage() {
       locations,
       utilities,
       dashboardStats,
-      dashboardStats.divisionCompliance
+      dashboardStats.divisionCompliance,
+      { includeSummary, includeCompliance, includeTenants }
     );
     setExportMessage("Berhasil mengunduh SIER-OneData_Laporan_Eksekutif.pdf");
     setTimeout(() => setExportMessage(null), 3500);
   };
 
+  const handleConfirmReportModal = () => {
+    if (reportFormat === "pdf") {
+      handleExportPdf();
+    } else {
+      handleExportExcel();
+    }
+    setReportModalOpen(false);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header & Export Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-[#1D5FA7]">
-              <Calendar className="h-3.5 w-3.5" />
-              Periode November 2026
-            </span>
+            <h1 className="text-lg sm:text-xl font-bold text-[#083B70]">
+              Dashboard Eksekutif
+            </h1>
             {user && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                Akses: {ROLE_META[user.role].label}
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                {ROLE_META[user.role].label}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
               <ShieldCheck className="h-3.5 w-3.5" />
               Keuangan &amp; SDM Terisolasi
             </span>
           </div>
-          <p className="mt-1.5 text-xs sm:text-sm text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             Ringkasan konsolidasi Single Source of Truth lintas Divisi Bisnis,
             Aset, dan Utilitas PT SIER.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="relative inline-flex items-center">
+            <Calendar className="h-3.5 w-3.5 text-slate-500 absolute left-3 pointer-events-none" />
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              aria-label="Pilih periode laporan"
+              className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
+            >
+              <option value="November 2026">November 2026</option>
+              <option value="Oktober 2026">Oktober 2026</option>
+              <option value="Desember 2026">Desember 2026</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setReportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs font-semibold transition-colors"
+          >
+            <Eye className="h-3.5 w-3.5 text-slate-500" />
+            <span>Pratinjau Rekap</span>
+          </button>
+
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3.5 py-2 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-600/30 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-semibold transition-colors"
           >
-            <FileSpreadsheet className="h-4 w-4" />
+            <FileSpreadsheet className="h-3.5 w-3.5" />
             <span>Ekspor Excel (.xlsx)</span>
           </button>
+
           <button
             type="button"
             onClick={handleExportPdf}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B2C52] hover:bg-[#103D70] text-white px-3.5 py-2 text-xs font-semibold transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-3.5 py-2 text-xs font-semibold transition-colors shadow-2xs"
           >
-            <FileText className="h-4 w-4" />
+            <FileText className="h-3.5 w-3.5" />
             <span>Ekspor Laporan PDF</span>
             <Download className="h-3.5 w-3.5 opacity-80" />
           </button>
@@ -132,93 +212,87 @@ export default function DashboardPage() {
 
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
               Total Tenant Aktif
             </p>
-            <span className="h-9 w-9 rounded-xl bg-blue-50 text-[#1D5FA7] flex items-center justify-center">
-              <Building2 className="h-5 w-5" />
+            <span className="h-9 w-9 rounded-xl bg-blue-50 text-[#0B4A82] flex items-center justify-center">
+              <Building2 className="h-4.5 w-4.5" />
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-[#0B2C52]">
-              {loading ? "..." : `${dashboardStats.totalActiveTenants} Entitas Induk`}
+            <span className="text-2xl font-bold text-[#083B70] tabular-nums">
+              {loading
+                ? "..."
+                : `${dashboardStats.totalActiveTenants} Entitas Induk`}
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Master Tenant terstandar di database •{" "}
+            Master Tenant terstandar &bull;{" "}
             <span className="font-semibold text-emerald-700">0 Duplikasi</span>
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-              Okupansi Kavling
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Okupansi Kavling Baku
             </p>
             <span className="h-9 w-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
-              <MapPin className="h-5 w-5" />
+              <MapPin className="h-4.5 w-4.5" />
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-[#0B2C52]">
-              {dashboardStats.occupiedKavlings} / {dashboardStats.totalKavlings} Kavling
+            <span className="text-2xl font-bold text-[#083B70] tabular-nums">
+              {dashboardStats.occupiedKavlings} / {dashboardStats.totalKavlings}{" "}
+              Kavling
             </span>
-            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 tabular-nums">
               {dashboardStats.occupancyRate}%
             </span>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
-            Terisi: {dashboardStats.occupiedKavlings} • Dipesan:{" "}
-            {dashboardStats.reservedKavlings} • Kosong:{" "}
-            {dashboardStats.vacantKavlings}
+          <p className="mt-2 text-xs text-slate-500 tabular-nums">
+            Rentang K-01 s.d. K-12 &bull; Terisi {dashboardStats.occupiedKavlings}{" "}
+            &bull; Kosong {dashboardStats.vacantKavlings}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
               Data Health Score
             </p>
-            <span className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-              <TrendingUp className="h-5 w-5" />
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold text-[#0B2C52]">
-              {dashboardStats.dataHealthScore}%
-            </span>
+            <div className="mt-2.5 flex items-center gap-2">
+              <span className="text-2xl font-bold text-[#083B70] tabular-nums">
+                {dashboardStats.dataHealthScore}%
+              </span>
+            </div>
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold border ${
                 dashboardStats.dataHealthScore >= 80
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
               }`}
             >
               {dashboardStats.dataHealthScore >= 80
                 ? "Melampaui Target 80%"
-                : "Perlu Validasi"}
+                : "Target Standar >= 80%"}
             </span>
           </div>
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-emerald-600 transition-all duration-500"
-              style={{ width: `${Math.min(100, dashboardStats.dataHealthScore)}%` }}
-            />
-          </div>
+          <HealthScoreRing score={dashboardStats.dataHealthScore} />
         </div>
 
         <Link
           href="/validation-gate"
-          className={`block bg-white rounded-2xl border p-5 shadow-xs transition-all hover:shadow-md ${
+          className={`block bg-white rounded-2xl border p-5 shadow-2xs transition-colors ${
             dashboardStats.pendingConflicts > 0
               ? "border-red-200 hover:border-red-300"
               : "border-emerald-200 hover:border-emerald-300"
           }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
               Konflik Menunggu Resolusi
             </p>
             <span
@@ -229,15 +303,15 @@ export default function DashboardPage() {
               }`}
             >
               {dashboardStats.pendingConflicts > 0 ? (
-                <AlertTriangle className="h-5 w-5" />
+                <AlertTriangle className="h-4.5 w-4.5" />
               ) : (
-                <CheckCircle2 className="h-5 w-5" />
+                <CheckCircle2 className="h-4.5 w-4.5" />
               )}
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span
-              className={`text-2xl sm:text-3xl font-bold ${
+              className={`text-2xl font-bold tabular-nums ${
                 dashboardStats.pendingConflicts > 0
                   ? "text-red-600"
                   : "text-emerald-700"
@@ -245,7 +319,7 @@ export default function DashboardPage() {
             >
               {dashboardStats.pendingConflicts} Konflik
             </span>
-            <span className="text-xs font-semibold text-[#1D5FA7] inline-flex items-center gap-1">
+            <span className="text-xs font-semibold text-[#0B4A82] inline-flex items-center gap-1">
               Tinjau <ArrowRight className="h-3 w-3" />
             </span>
           </div>
@@ -259,72 +333,90 @@ export default function DashboardPage() {
 
       {/* Charts & Efficiency Comparison Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Recharts Bar Chart */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        {/* Horizontal Bar Chart (Mockup Page 2) */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-base font-bold text-[#0B2C52]">
+              <h2 className="text-sm sm:text-base font-bold text-[#083B70]">
                 Skor Kepatuhan Standar Data per Divisi
               </h2>
               <p className="text-xs text-slate-500">
-                Perbandingan kepatuhan ID Induk, format nama PT, &amp; kode
-                kavling terhadap ambang batas 80%
+                Kepatuhan ID Induk, awalan PT, dan kode kavling K-01 s.d. K-12
+                terhadap ambang target 80%
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-1 text-[11px] font-semibold text-[#1D5FA7] self-start">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700 self-start">
               Ambang Target: 80%
             </span>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-64 w-full">
             {mounted ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
+                  layout="vertical"
                   data={dashboardStats.divisionCompliance}
-                  margin={{ top: 18, right: 20, left: 0, bottom: 8 }}
+                  margin={{ top: 10, right: 42, left: 10, bottom: 10 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="#E2E8F0"
+                    horizontal={false}
+                  />
                   <XAxis
-                    dataKey="division"
-                    tick={{ fill: "#334155", fontSize: 12, fontWeight: 600 }}
+                    type="number"
+                    domain={[0, 100]}
+                    tickFormatter={(v) => `${v}%`}
+                    tick={{ fill: "#64748B", fontSize: 11 }}
                     axisLine={{ stroke: "#CBD5E1" }}
                     tickLine={false}
                   />
                   <YAxis
-                    domain={[0, 100]}
-                    tickFormatter={(v) => `${v}%`}
-                    tick={{ fill: "#64748B", fontSize: 11 }}
+                    type="category"
+                    dataKey="division"
+                    width={108}
+                    tick={{ fill: "#1E293B", fontSize: 12, fontWeight: 600 }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     formatter={(value) => [`${value}%`, "Skor Kepatuhan"]}
                     contentStyle={{
-                      borderRadius: "12px",
+                      borderRadius: "10px",
                       border: "1px solid #E2E8F0",
                       fontSize: "12px",
                     }}
                   />
                   <ReferenceLine
-                    y={80}
+                    x={80}
                     stroke="#DC2626"
                     strokeDasharray="5 5"
                     strokeWidth={2}
                     label={{
                       value: "Target 80%",
-                      position: "insideTopRight",
+                      position: "top",
                       fill: "#DC2626",
                       fontSize: 11,
                       fontWeight: 700,
                     }}
                   />
-                  <Bar dataKey="score" radius={[8, 8, 0, 0]} maxBarSize={64}>
+                  <Bar dataKey="score" radius={[0, 6, 6, 0]} barSize={26}>
                     {dashboardStats.divisionCompliance.map((entry) => (
                       <Cell
                         key={entry.divisionKey}
-                        fill={entry.score >= 80 ? "#0B2C52" : "#D97706"}
+                        fill={entry.score >= 80 ? "#0B4A82" : "#D97706"}
                       />
                     ))}
+                    <LabelList
+                      dataKey="score"
+                      position="right"
+                      formatter={(val) => `${val ?? 0}%`}
+                      style={{
+                        fill: "#0F172A",
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -337,66 +429,66 @@ export default function DashboardPage() {
         </div>
 
         {/* Efficiency Comparison Card */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between">
           <div>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-[#0B2C52]">
-                  Efisiensi Waktu Rekap Bulanan
+                <h2 className="text-sm sm:text-base font-bold text-[#083B70]">
+                  Efisiensi Rekonsiliasi Laporan Bulanan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Perbandingan durasi konsolidasi laporan manajemen sebelum &amp;
-                  sesudah SIER-OneData
+                  Perbandingan waktu rekap sebelum &amp; sesudah SIER-OneData (
+                  {period})
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-bold text-emerald-700">
+              <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
                 Efisiensi 83,3%
               </span>
             </div>
 
-            <div className="mt-6 space-y-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="mt-5 space-y-3.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
-                    <Clock className="h-4 w-4 text-slate-400" />
-                    Proses Manual Sebelumnya (3 File Excel)
+                    <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    Proses Manual (3 File Excel Terpisah)
                   </span>
-                  <span className="font-bold text-slate-800">
+                  <span className="font-bold text-slate-800 tabular-nums">
                     72 Jam (3 Hari)
                   </span>
                 </div>
-                <div className="mt-2.5 h-3 w-full rounded-full bg-slate-200 overflow-hidden">
+                <div className="mt-2.5 h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
                   <div className="h-full w-full rounded-full bg-slate-500" />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B2C52]">
-                    <CheckCircle2 className="h-4 w-4 text-[#1D5FA7]" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#083B70]">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#0B4A82]" />
                     Dengan SIER-OneData (Golden Record)
                   </span>
-                  <span className="font-bold text-[#0B2C52]">
-                    Kurang dari 12 Jam
+                  <span className="font-bold text-[#083B70] tabular-nums">
+                    &lt; 12 Jam
                   </span>
                 </div>
-                <div className="mt-2.5 h-3 w-full rounded-full bg-blue-100 overflow-hidden">
-                  <div className="h-full w-[16.7%] rounded-full bg-[#1D5FA7]" />
+                <div className="mt-2.5 h-2.5 w-full rounded-full bg-blue-100 overflow-hidden">
+                  <div className="h-full w-[16.7%] rounded-full bg-[#0B4A82]" />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl bg-[#0B2C52] text-white p-4 flex items-center justify-between gap-3">
+          <div className="mt-4 rounded-xl bg-[#083B70] text-white p-4 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-sky-200">
-                Penghematan Siklus Rekap Bulanan
+              <p className="text-[11px] font-medium text-sky-200">
+                Penghematan Siklus Rekap Manajemen
               </p>
-              <p className="text-sm font-bold mt-0.5">
-                72 Jam (3 Hari) &rarr; &lt; 12 Jam (Efisiensi 83,3%)
+              <p className="text-sm font-bold mt-0.5 tabular-nums">
+                72 Jam (3 Hari) &rarr; &lt; 12 Jam
               </p>
             </div>
-            <span className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-emerald-300 shrink-0">
+            <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 shrink-0">
               SIAP AUDIT
             </span>
           </div>
@@ -404,10 +496,10 @@ export default function DashboardPage() {
       </div>
 
       {/* Active Cross-Division Conflicts Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#0B2C52]">
+            <h2 className="text-sm sm:text-base font-bold text-[#083B70]">
               Daftar Konflik Lintas Divisi Terkini
             </h2>
             <p className="text-xs text-slate-500">
@@ -417,7 +509,7 @@ export default function DashboardPage() {
           </div>
           <Link
             href="/validation-gate"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D5FA7] hover:text-[#0B2C52]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B4A82] hover:underline"
           >
             <span>Buka Validation &amp; Conflict Gate</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -426,7 +518,7 @@ export default function DashboardPage() {
 
         {dashboardStats.activeConflicts.length === 0 ? (
           <div className="p-8 text-center">
-            <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
+            <CheckCircle2 className="h-9 w-9 text-emerald-600 mx-auto" />
             <p className="mt-2 text-sm font-semibold text-slate-800">
               Nol Konflik Lintas Divisi
             </p>
@@ -451,7 +543,7 @@ export default function DashboardPage() {
               <tbody className="divide-y divide-slate-100">
                 {dashboardStats.activeConflicts.map((c) => (
                   <tr key={c.canonicalKey} className="hover:bg-slate-50/80">
-                    <td className="px-5 py-3.5 font-mono font-semibold text-[#0B2C52]">
+                    <td className="px-5 py-3.5 font-mono font-semibold text-[#083B70] whitespace-nowrap">
                       {c.sierTenantCode}
                     </td>
                     <td className="px-5 py-3.5 font-semibold text-slate-900">
@@ -472,7 +564,7 @@ export default function DashboardPage() {
                     <td className="px-5 py-3.5 text-right">
                       <Link
                         href="/validation-gate"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#0B2C52] hover:bg-[#103D70] text-white px-3 py-1.5 font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0B4A82] hover:bg-[#083B70] text-white px-3 py-1.5 font-semibold transition-colors"
                       >
                         Tinjau
                         <ArrowRight className="h-3 w-3" />
@@ -485,6 +577,150 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Modal Pratinjau Rekap Laporan Konsolidasi (Mockup Page 10) */}
+      {reportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#083B70]">
+                  Rekap Laporan Konsolidasi SIER-OneData
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Periode {period} &bull; Pilih format dan bagian laporan
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 text-xs">
+              <div>
+                <p className="font-semibold text-slate-700 mb-2">
+                  Format Berkas Ekspor
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setReportFormat("pdf")}
+                    className={`rounded-xl border p-3.5 text-left transition-colors ${
+                      reportFormat === "pdf"
+                        ? "border-[#0B4A82] bg-blue-50/70"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4 text-[#0B4A82]" />
+                    <p className="mt-2 font-bold text-slate-900">
+                      Laporan Eksekutif (PDF)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Siap cetak untuk rapat manajemen &amp; sekretariat
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportFormat("xlsx")}
+                    className={`rounded-xl border p-3.5 text-left transition-colors ${
+                      reportFormat === "xlsx"
+                        ? "border-emerald-600 bg-emerald-50/70"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+                    <p className="mt-2 font-bold text-slate-900">
+                      Workbook Multi-Sheet (.xlsx)
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      4 sheet terstruktur (Tenant, Kavling, Utilitas, KPI)
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {reportFormat === "pdf" && (
+                <div>
+                  <p className="font-semibold text-slate-700 mb-2">
+                    Cakupan Isi Dokumen PDF
+                  </p>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 py-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeSummary}
+                        onChange={(e) => setIncludeSummary(e.target.checked)}
+                        className="rounded border-slate-300 text-[#0B4A82]"
+                      />
+                      <span className="font-medium text-slate-800">
+                        Ringkasan Eksekutif &amp; Okupansi Kavling (K-01 s.d. K-12)
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 py-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeCompliance}
+                        onChange={(e) => setIncludeCompliance(e.target.checked)}
+                        className="rounded border-slate-300 text-[#0B4A82]"
+                      />
+                      <span className="font-medium text-slate-800">
+                        Skor Kepatuhan Standar Data per Divisi (Target 80%)
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 py-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeTenants}
+                        onChange={(e) => setIncludeTenants(e.target.checked)}
+                        className="rounded border-slate-300 text-[#0B4A82]"
+                      />
+                      <span className="font-medium text-slate-800">
+                        Direktori Master Tenant &amp; Mapping Kode Lokal (
+                        {tenants.length} Entitas)
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex items-center justify-between text-[11px] text-slate-600">
+                <span>
+                  Tenant: <strong>{tenants.length}</strong> &bull; Kavling:{" "}
+                  <strong>{locations.length}</strong> &bull; Utilitas:{" "}
+                  <strong>{utilities.length}</strong>
+                </span>
+                <span className="font-semibold text-emerald-700">
+                  Keuangan &amp; SDM Terisolasi
+                </span>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReportModal}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2 text-xs font-semibold"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>
+                  Unduh {reportFormat === "pdf" ? "PDF" : "Excel (.xlsx)"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
