@@ -1,32 +1,97 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OccupancyStatus } from "@prisma/client";
+import { OccupancyStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import {
+  buildPaginationMeta,
+  parseEnumParam,
+  parseOptionalPagination,
+  parseSearchParam,
+} from "@/lib/api-response";
 import { toLocationDTO } from "@/lib/mappers";
-import type { ApiResponse, LocationDTO } from "@/types/api";
+import type {
+  ApiResponse,
+  LocationDTO,
+  OccupancyStatus as ApiOccupancyStatus,
+} from "@/types/api";
+
+const ALLOWED_OCCUPANCY_STATUSES: readonly ApiOccupancyStatus[] = [
+  "OCCUPIED",
+  "VACANT",
+  "RESERVED",
+];
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
 
+  const searchParams = req.nextUrl.searchParams;
+  const pagination = parseOptionalPagination(searchParams);
+  if (!pagination.ok) return pagination.response;
+
+  const occupancyParam = parseEnumParam(
+    searchParams.get("occupancy_status"),
+    ALLOWED_OCCUPANCY_STATUSES,
+    "occupancy_status"
+  );
+  if (!occupancyParam.ok) return occupancyParam.response;
+
+  const search = parseSearchParam(searchParams);
+  const zoneBlock = searchParams.get("zone_block")?.trim() || undefined;
+  const tenantId = searchParams.get("tenant_id")?.trim() || undefined;
+
+  const where: Prisma.LocationWhereInput = {
+    ...(occupancyParam.value ? { occupancy_status: occupancyParam.value } : {}),
+    ...(zoneBlock
+      ? { zone_block: { contains: zoneBlock, mode: "insensitive" } }
+      : {}),
+    ...(tenantId ? { tenant_id: tenantId } : {}),
+    ...(search
+      ? {
+          OR: [
+            { sier_kavling_code: { contains: search, mode: "insensitive" } },
+            { zone_block: { contains: search, mode: "insensitive" } },
+            {
+              tenant: {
+                is: {
+                  OR: [
+                    { sier_tenant_code: { contains: search, mode: "insensitive" } },
+                    { legal_name: { contains: search, mode: "insensitive" } },
+                  ],
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+
   try {
-    const locations = await prisma.location.findMany({
-      orderBy: { sier_kavling_code: "asc" },
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            sier_tenant_code: true,
-            legal_name: true,
-            status: true,
+    const { enabled, page, limit, skip } = pagination.value;
+
+    const [total, locations] = await Promise.all([
+      prisma.location.count({ where }),
+      prisma.location.findMany({
+        where,
+        ...(enabled ? { skip, take: limit } : {}),
+        orderBy: { sier_kavling_code: "asc" },
+        include: {
+          tenant: {
+            select: {
+              id: true,
+              sier_tenant_code: true,
+              legal_name: true,
+              status: true,
+            },
           },
         },
-      },
-    });
+      }),
+    ]);
 
     return NextResponse.json<ApiResponse<LocationDTO[]>>({
       success: true,
       data: locations.map(toLocationDTO),
+      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
       error: null,
     });
   } catch (err) {

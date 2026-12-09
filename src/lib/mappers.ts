@@ -37,6 +37,25 @@ export function toUserDTO(u: User): UserDTO {
   };
 }
 
+export function buildDivisionMappings(
+  codeMappings: Pick<CodeMapping, "division" | "local_code">[]
+): Record<"bisnis" | "aset" | "utilitas", string> {
+  const mappings: Record<"bisnis" | "aset" | "utilitas", string> = {
+    bisnis: "-",
+    aset: "-",
+    utilitas: "-",
+  };
+
+  for (const m of codeMappings) {
+    const key = m.division.toLowerCase();
+    if (key === "bisnis" || key === "aset" || key === "utilitas") {
+      mappings[key] = m.local_code;
+    }
+  }
+
+  return mappings;
+}
+
 export function toCodeMappingDTO(m: CodeMapping): CodeMappingDTO {
   return {
     id: m.id,

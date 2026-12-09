@@ -1,38 +1,113 @@
 import { NextRequest, NextResponse } from "next/server";
-import { UtilityType } from "@prisma/client";
+import { Prisma, UtilityType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import {
+  buildPaginationMeta,
+  parseEnumParam,
+  parseOptionalPagination,
+  parseSearchParam,
+} from "@/lib/api-response";
 import { toUtilityRecordDTO } from "@/lib/mappers";
-import type { ApiResponse, UtilityRecordDTO } from "@/types/api";
+import type {
+  ApiResponse,
+  UtilityRecordDTO,
+  UtilityType as ApiUtilityType,
+} from "@/types/api";
+
+const ALLOWED_UTILITY_TYPES: readonly ApiUtilityType[] = [
+  "WATER",
+  "ELECTRICITY",
+  "IPAL",
+];
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
 
+  const searchParams = req.nextUrl.searchParams;
+  const pagination = parseOptionalPagination(searchParams);
+  if (!pagination.ok) return pagination.response;
+
+  const utilityTypeParam = parseEnumParam(
+    searchParams.get("utility_type"),
+    ALLOWED_UTILITY_TYPES,
+    "utility_type"
+  );
+  if (!utilityTypeParam.ok) return utilityTypeParam.response;
+
+  const search = parseSearchParam(searchParams);
+  const billingPeriod = searchParams.get("billing_period")?.trim() || undefined;
+  const tenantId = searchParams.get("tenant_id")?.trim() || undefined;
+  const locationId = searchParams.get("location_id")?.trim() || undefined;
+
+  const where: Prisma.UtilityRecordWhereInput = {
+    ...(utilityTypeParam.value ? { utility_type: utilityTypeParam.value } : {}),
+    ...(billingPeriod ? { billing_period: billingPeriod } : {}),
+    ...(tenantId ? { tenant_id: tenantId } : {}),
+    ...(locationId ? { location_id: locationId } : {}),
+    ...(search
+      ? {
+          OR: [
+            { meter_number: { contains: search, mode: "insensitive" } },
+            { billing_period: { contains: search, mode: "insensitive" } },
+            {
+              tenant: {
+                is: {
+                  OR: [
+                    { sier_tenant_code: { contains: search, mode: "insensitive" } },
+                    { legal_name: { contains: search, mode: "insensitive" } },
+                  ],
+                },
+              },
+            },
+            {
+              location: {
+                is: {
+                  OR: [
+                    { sier_kavling_code: { contains: search, mode: "insensitive" } },
+                    { zone_block: { contains: search, mode: "insensitive" } },
+                  ],
+                },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
+
   try {
-    const records = await prisma.utilityRecord.findMany({
-      orderBy: [{ billing_period: "desc" }, { meter_number: "asc" }],
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            sier_tenant_code: true,
-            legal_name: true,
+    const { enabled, page, limit, skip } = pagination.value;
+
+    const [total, records] = await Promise.all([
+      prisma.utilityRecord.count({ where }),
+      prisma.utilityRecord.findMany({
+        where,
+        ...(enabled ? { skip, take: limit } : {}),
+        orderBy: [{ billing_period: "desc" }, { meter_number: "asc" }],
+        include: {
+          tenant: {
+            select: {
+              id: true,
+              sier_tenant_code: true,
+              legal_name: true,
+            },
+          },
+          location: {
+            select: {
+              id: true,
+              sier_kavling_code: true,
+              zone_block: true,
+            },
           },
         },
-        location: {
-          select: {
-            id: true,
-            sier_kavling_code: true,
-            zone_block: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
     return NextResponse.json<ApiResponse<UtilityRecordDTO[]>>({
       success: true,
       data: records.map(toUtilityRecordDTO),
+      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
       error: null,
     });
   } catch (err) {
