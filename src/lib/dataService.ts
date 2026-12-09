@@ -152,7 +152,7 @@ export function commitValidatedRows(
 
 export function reviewValidation(
   id: string,
-  input: ReviewValidationRequest
+  input: ReviewValidationRequest & { resolved_kavling?: string }
 ): Promise<ValidationGateDTO> {
   return apiFetch<ValidationGateDTO>(`/api/validations/${id}`, {
     method: "PATCH",

@@ -56,9 +56,9 @@ const SYSTEM_KAMUS_RULES: KamusDataRule[] = [
     id: "RULE-KAV-01",
     kategori_aturan: "Format Kode Kavling Baku",
     target_skema: "locations.sier_kavling_code",
-    nilai_baku: "Regex: ^(K-(0[1-9]|1[0-9]|20)|SIER-[A-Z0-9-]+)$",
+    nilai_baku: "Regex: ^K-(0[1-9]|1[0-2])$ (K-01 s.d. K-12)",
     keterangan:
-      "Menyeragamkan kode kavling lintas divisi agar kompatibel dengan pemetaan kawasan SIER-09.",
+      "Menyeragamkan kode kavling lintas divisi pada rentang K-01 s.d. K-12 agar kompatibel dengan pemetaan kawasan SIER-09.",
     is_active: true,
     updated_by: "Divisi IT",
     updated_at: "2026-12-01T00:00:00.000Z",
@@ -103,6 +103,9 @@ interface DataContextValue {
   refreshAll: () => Promise<void>;
   setStagingRows: React.Dispatch<React.SetStateAction<ValidatedStagingRow[]>>;
   toggleKamusRuleLocal: (ruleId: string) => void;
+  addKamusRuleLocal: (
+    rule: Omit<KamusDataRule, "id" | "updated_at" | "updated_by">
+  ) => void;
   addTenant: (input: {
     legal_name: string;
     nib_npwp?: string | null;
@@ -158,7 +161,8 @@ interface DataContextValue {
   reviewValidationGate: (
     id: string,
     status: "APPROVED" | "REJECTED",
-    note?: string
+    note?: string,
+    resolvedKavling?: string
   ) => Promise<void>;
   addUserAccount: (input: {
     email: string;
@@ -272,6 +276,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const addKamusRuleLocal = useCallback(
+    (rule: Omit<KamusDataRule, "id" | "updated_at" | "updated_by">) => {
+      setKamusRules((prev) => [
+        ...prev,
+        {
+          ...rule,
+          id: `RULE-USR-${String(prev.length + 1).padStart(2, "0")}`,
+          updated_by: user?.full_name.split("(")[0].trim() ?? "Divisi IT",
+          updated_at: new Date().toISOString(),
+        },
+      ]);
+    },
+    [user]
+  );
+
   const addTenant = useCallback(
     async (input: {
       legal_name: string;
@@ -379,8 +398,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const reviewValidationGate = useCallback(
-    async (id: string, status: "APPROVED" | "REJECTED", note?: string) => {
-      await dataService.reviewValidation(id, { status, note });
+    async (
+      id: string,
+      status: "APPROVED" | "REJECTED",
+      note?: string,
+      resolvedKavling?: string
+    ) => {
+      await dataService.reviewValidation(id, {
+        status,
+        note,
+        ...(resolvedKavling ? { resolved_kavling: resolvedKavling } : {}),
+      });
       await refreshAll();
     },
     [refreshAll]
@@ -563,6 +591,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         refreshAll,
         setStagingRows,
         toggleKamusRuleLocal,
+        addKamusRuleLocal,
         addTenant,
         editTenant,
         addLocation,
