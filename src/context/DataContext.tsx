@@ -1,0 +1,590 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import type {
+  AuditLogDTO,
+  Division,
+  LocationDTO,
+  OccupancyStatus,
+  Role,
+  TenantDTO,
+  TenantStatus,
+  UserDTO,
+  UtilityRecordDTO,
+  UtilityType,
+  ValidationGateDTO,
+} from "@/types/api";
+import type {
+  DashboardStats,
+  KamusDataRule,
+  ValidatedStagingRow,
+} from "@/types/frontend";
+import * as dataService from "@/lib/dataService";
+import { useAuth } from "@/context/AuthContext";
+
+const SYSTEM_KAMUS_RULES: KamusDataRule[] = [
+  {
+    id: "RULE-PT-01",
+    kategori_aturan: "Awalan Badan Usaha",
+    target_skema: "tenants.legal_name",
+    nilai_baku: "Wajib diawali 'PT ' (Otomatis normalisasi awalan)",
+    keterangan:
+      "Mendeteksi dan menstandarkan entri tanpa awalan badan usaha seperti 'Contoh A' menjadi 'PT Contoh A'.",
+    is_active: true,
+    updated_by: "Divisi IT",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  },
+  {
+    id: "RULE-SFX-01",
+    kategori_aturan: "Larangan Imbuhan Bebas",
+    target_skema: "tenants.legal_name",
+    nilai_baku: "Tolak / tautkan imbuhan bebas: Cabang, Branch, Unit, Pusat",
+    keterangan:
+      "Menandai variasi seperti 'PT Contoh B Cabang' untuk ditautkan ke ID Induk Tunggal perusahaan utama.",
+    is_active: true,
+    updated_by: "Divisi IT",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  },
+  {
+    id: "RULE-KAV-01",
+    kategori_aturan: "Format Kode Kavling Baku",
+    target_skema: "locations.sier_kavling_code",
+    nilai_baku: "Regex: ^(K-(0[1-9]|1[0-9]|20)|SIER-[A-Z0-9-]+)$",
+    keterangan:
+      "Menyeragamkan kode kavling lintas divisi agar kompatibel dengan pemetaan kawasan SIER-09.",
+    is_active: true,
+    updated_by: "Divisi IT",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  },
+  {
+    id: "RULE-DUP-01",
+    kategori_aturan: "Deteksi Duplikasi & Konflik Lintas Divisi",
+    target_skema: "validation_gates.conflict_type",
+    nilai_baku: "Strict Kavling Cross-Check + Fuzzy Match Nama >= 85%",
+    keterangan:
+      "Menahan penyimpanan jika satu tenant memiliki kode kavling berbeda antar-divisi (misal K-08 vs K-09).",
+    is_active: true,
+    updated_by: "Divisi IT",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  },
+  {
+    id: "RULE-SEC-01",
+    kategori_aturan: "Isolasi Data Rahasia",
+    target_skema: "Sistem Global (Impor, UI & REST API)",
+    nilai_baku: "Blokir permanen modul & kolom Keuangan serta SDM",
+    keterangan:
+      "Sesuai batasan kerahasiaan PT SIER: tidak ada kolom gaji, pajak pribadi, tagihan keuangan, atau data SDM.",
+    is_active: true,
+    is_locked: true,
+    updated_by: "Kebijakan Keamanan PT SIER",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  },
+];
+
+interface DataContextValue {
+  tenants: TenantDTO[];
+  locations: LocationDTO[];
+  utilities: UtilityRecordDTO[];
+  auditLogs: AuditLogDTO[];
+  validations: ValidationGateDTO[];
+  users: UserDTO[];
+  kamusRules: KamusDataRule[];
+  stagingRows: ValidatedStagingRow[];
+  loading: boolean;
+  error: string | null;
+  dashboardStats: DashboardStats;
+  refreshAll: () => Promise<void>;
+  setStagingRows: React.Dispatch<React.SetStateAction<ValidatedStagingRow[]>>;
+  toggleKamusRuleLocal: (ruleId: string) => void;
+  addTenant: (input: {
+    legal_name: string;
+    nib_npwp?: string | null;
+    industry_sector: string;
+    status?: TenantStatus;
+    local_code_bisnis?: string;
+  }) => Promise<TenantDTO>;
+  editTenant: (
+    id: string,
+    input: {
+      legal_name?: string;
+      nib_npwp?: string | null;
+      industry_sector?: string;
+      status?: TenantStatus;
+    }
+  ) => Promise<TenantDTO>;
+  addLocation: (input: {
+    sier_kavling_code: string;
+    zone_block: string;
+    area_sqm: number;
+    occupancy_status: OccupancyStatus;
+    tenant_id?: string | null;
+  }) => Promise<LocationDTO>;
+  editLocation: (
+    id: string,
+    input: {
+      zone_block?: string;
+      area_sqm?: number;
+      occupancy_status?: OccupancyStatus;
+      tenant_id?: string | null;
+    }
+  ) => Promise<LocationDTO>;
+  addUtility: (input: {
+    tenant_id: string;
+    location_id: string;
+    utility_type: UtilityType;
+    meter_number: string;
+    monthly_usage: number;
+    billing_period: string;
+  }) => Promise<UtilityRecordDTO>;
+  editUtility: (
+    id: string,
+    input: {
+      utility_type?: UtilityType;
+      meter_number?: string;
+      monthly_usage?: number;
+      billing_period?: string;
+    }
+  ) => Promise<UtilityRecordDTO>;
+  commitStagingToMaster: (
+    rows: ValidatedStagingRow[]
+  ) => Promise<{ committedCount: number; skippedConflicts: number }>;
+  reviewValidationGate: (
+    id: string,
+    status: "APPROVED" | "REJECTED",
+    note?: string
+  ) => Promise<void>;
+  addUserAccount: (input: {
+    email: string;
+    full_name: string;
+    role: Role;
+    password?: string;
+  }) => Promise<UserDTO>;
+  performPicHandover: (
+    oldUserId: string,
+    replacement: { email: string; full_name: string; password?: string }
+  ) => Promise<void>;
+  toggleUserStatus: (userId: string) => Promise<void>;
+}
+
+const DataContext = createContext<DataContextValue | undefined>(undefined);
+
+export function DataProvider({ children }: { children: React.ReactNode }) {
+  const { user, isReady } = useAuth();
+
+  const [tenants, setTenants] = useState<TenantDTO[]>([]);
+  const [locations, setLocations] = useState<LocationDTO[]>([]);
+  const [utilities, setUtilities] = useState<UtilityRecordDTO[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>([]);
+  const [validations, setValidations] = useState<ValidationGateDTO[]>([]);
+  const [users, setUsers] = useState<UserDTO[]>([]);
+  const [kamusRules, setKamusRules] =
+    useState<KamusDataRule[]>(SYSTEM_KAMUS_RULES);
+  const [stagingRows, setStagingRows] = useState<ValidatedStagingRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadAllForUser = useCallback(async (activeUser: UserDTO) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [t, l, u, a, v, usr] = await Promise.all([
+        dataService.getTenants(),
+        dataService.getLocations(),
+        dataService.getUtilities(),
+        dataService.getAuditLogs(),
+        dataService.getValidations(),
+        activeUser.role === "IT_ADMIN"
+          ? dataService.getUsers()
+          : Promise.resolve<UserDTO[]>([]),
+      ]);
+      setTenants(t);
+      setLocations(l);
+      setUtilities(u);
+      setAuditLogs(a);
+      setValidations(v);
+      setUsers(usr);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat data dari PostgreSQL API."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    if (!user) return;
+    await loadAllForUser(user);
+  }, [user, loadAllForUser]);
+
+  useEffect(() => {
+    if (!isReady || !user) return;
+
+    let active = true;
+    Promise.all([
+      dataService.getTenants(),
+      dataService.getLocations(),
+      dataService.getUtilities(),
+      dataService.getAuditLogs(),
+      dataService.getValidations(),
+      user.role === "IT_ADMIN"
+        ? dataService.getUsers()
+        : Promise.resolve<UserDTO[]>([]),
+    ])
+      .then(([t, l, u, a, v, usr]) => {
+        if (!active) return;
+        setTenants(t);
+        setLocations(l);
+        setUtilities(u);
+        setAuditLogs(a);
+        setValidations(v);
+        setUsers(usr);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat data dari PostgreSQL API."
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isReady, user]);
+
+  const toggleKamusRuleLocal = useCallback((ruleId: string) => {
+    setKamusRules((prev) =>
+      prev.map((r) =>
+        r.id === ruleId && !r.is_locked ? { ...r, is_active: !r.is_active } : r
+      )
+    );
+  }, []);
+
+  const addTenant = useCallback(
+    async (input: {
+      legal_name: string;
+      nib_npwp?: string | null;
+      industry_sector: string;
+      status?: TenantStatus;
+      local_code_bisnis?: string;
+    }) => {
+      const created = await dataService.createTenant(input);
+      await refreshAll();
+      return created;
+    },
+    [refreshAll]
+  );
+
+  const editTenant = useCallback(
+    async (
+      id: string,
+      input: {
+        legal_name?: string;
+        nib_npwp?: string | null;
+        industry_sector?: string;
+        status?: TenantStatus;
+      }
+    ) => {
+      const updated = await dataService.updateTenant(id, input);
+      await refreshAll();
+      return updated;
+    },
+    [refreshAll]
+  );
+
+  const addLocation = useCallback(
+    async (input: {
+      sier_kavling_code: string;
+      zone_block: string;
+      area_sqm: number;
+      occupancy_status: OccupancyStatus;
+      tenant_id?: string | null;
+    }) => {
+      const created = await dataService.createLocation(input);
+      await refreshAll();
+      return created;
+    },
+    [refreshAll]
+  );
+
+  const editLocation = useCallback(
+    async (
+      id: string,
+      input: {
+        zone_block?: string;
+        area_sqm?: number;
+        occupancy_status?: OccupancyStatus;
+        tenant_id?: string | null;
+      }
+    ) => {
+      const updated = await dataService.updateLocation(id, input);
+      await refreshAll();
+      return updated;
+    },
+    [refreshAll]
+  );
+
+  const addUtility = useCallback(
+    async (input: {
+      tenant_id: string;
+      location_id: string;
+      utility_type: UtilityType;
+      meter_number: string;
+      monthly_usage: number;
+      billing_period: string;
+    }) => {
+      const created = await dataService.createUtility(input);
+      await refreshAll();
+      return created;
+    },
+    [refreshAll]
+  );
+
+  const editUtility = useCallback(
+    async (
+      id: string,
+      input: {
+        utility_type?: UtilityType;
+        meter_number?: string;
+        monthly_usage?: number;
+        billing_period?: string;
+      }
+    ) => {
+      const updated = await dataService.updateUtility(id, input);
+      await refreshAll();
+      return updated;
+    },
+    [refreshAll]
+  );
+
+  const commitStagingToMaster = useCallback(
+    async (rows: ValidatedStagingRow[]) => {
+      const res = await dataService.commitValidatedRows(rows);
+      await refreshAll();
+      return res;
+    },
+    [refreshAll]
+  );
+
+  const reviewValidationGate = useCallback(
+    async (id: string, status: "APPROVED" | "REJECTED", note?: string) => {
+      await dataService.reviewValidation(id, { status, note });
+      await refreshAll();
+    },
+    [refreshAll]
+  );
+
+  const addUserAccount = useCallback(
+    async (input: {
+      email: string;
+      full_name: string;
+      role: Role;
+      password?: string;
+    }) => {
+      const created = await dataService.createUser(input);
+      await refreshAll();
+      return created;
+    },
+    [refreshAll]
+  );
+
+  const performPicHandover = useCallback(
+    async (
+      oldUserId: string,
+      replacement: { email: string; full_name: string; password?: string }
+    ) => {
+      await dataService.handoverPic(oldUserId, replacement);
+      await refreshAll();
+    },
+    [refreshAll]
+  );
+
+  const toggleUserStatus = useCallback(
+    async (userId: string) => {
+      await dataService.toggleUserActive(userId);
+      await refreshAll();
+    },
+    [refreshAll]
+  );
+
+  const activeTenantsList = useMemo(() => (user ? tenants : []), [user, tenants]);
+  const activeLocationsList = useMemo(
+    () => (user ? locations : []),
+    [user, locations]
+  );
+  const activeUtilitiesList = useMemo(
+    () => (user ? utilities : []),
+    [user, utilities]
+  );
+  const activeAuditLogsList = useMemo(
+    () => (user ? auditLogs : []),
+    [user, auditLogs]
+  );
+  const activeValidationsList = useMemo(
+    () => (user ? validations : []),
+    [user, validations]
+  );
+  const activeUsersList = useMemo(() => (user ? users : []), [user, users]);
+  const activeError = user ? error : null;
+
+  const dashboardStats = useMemo<DashboardStats>(() => {
+    const activeTenants = activeTenantsList.filter(
+      (t) => t.status === "ACTIVE"
+    ).length;
+    const totalKavlings = activeLocationsList.length;
+    const occupiedKavlings = activeLocationsList.filter(
+      (l) => l.occupancy_status === "OCCUPIED"
+    ).length;
+    const reservedKavlings = activeLocationsList.filter(
+      (l) => l.occupancy_status === "RESERVED"
+    ).length;
+    const vacantKavlings = activeLocationsList.filter(
+      (l) => l.occupancy_status === "VACANT"
+    ).length;
+    const occupancyRate =
+      totalKavlings > 0
+        ? Math.round((occupiedKavlings / totalKavlings) * 100)
+        : 0;
+
+    const pendingDbValidations = activeValidationsList.filter(
+      (v) => v.status === "PENDING"
+    );
+
+    const activeConflicts = pendingDbValidations.map((v) => {
+      const payload = v.payload_json ?? {};
+      const code = String(
+        payload.sier_tenant_code ??
+          payload.proposed_tenant_code ??
+          payload.sier_kavling_code ??
+          v.id
+      );
+      const name = String(
+        payload.legal_name ??
+          payload.proposed_tenant_name ??
+          payload.local_code ??
+          "Entitas Validasi"
+      );
+      return {
+        canonicalKey: v.id,
+        sierTenantCode: code,
+        namaTenant: name,
+        detail: v.conflict_detail ?? v.conflict_type,
+        divisions: v.source_division,
+        peers: [],
+      };
+    });
+
+    const pendingConflicts = activeConflicts.length;
+    const pendingNormalizations = stagingRows.filter(
+      (r) => !r.isNormalized
+    ).length;
+
+    // Division compliance based on real tenants' code_mappings and pending gates
+    const divisions: Array<{ key: Division; label: string }> = [
+      { key: "BISNIS", label: "Divisi Bisnis" },
+      { key: "ASET", label: "Divisi Aset" },
+      { key: "UTILITAS", label: "Divisi Utilitas" },
+    ];
+
+    const divisionCompliance = divisions.map((d) => {
+      const totalCount = Math.max(activeTenantsList.length, 1);
+      const mappedCount = activeTenantsList.filter((t) =>
+        (t.code_mappings ?? []).some((m) => m.division === d.key)
+      ).length;
+      const pendingPenalty = pendingDbValidations.filter(
+        (v) => v.source_division === d.key
+      ).length;
+      const rawScore =
+        activeTenantsList.length === 0
+          ? 0
+          : Math.round(
+              (Math.max(0, mappedCount - pendingPenalty * 0.5) / totalCount) *
+                100
+            );
+      return {
+        division: d.label,
+        divisionKey: d.key,
+        score: Math.min(100, Math.max(0, rawScore)),
+        validCount: mappedCount,
+        totalCount: activeTenantsList.length,
+        target: 80,
+      };
+    });
+
+    const avgDivScore =
+      activeTenantsList.length === 0
+        ? 0
+        : divisionCompliance.reduce((acc, d) => acc + d.score, 0) /
+          divisionCompliance.length;
+    const dataHealthScore = Math.round(avgDivScore * 10) / 10;
+
+    return {
+      totalActiveTenants: activeTenants,
+      totalTenants: activeTenantsList.length,
+      totalKavlings,
+      occupiedKavlings,
+      reservedKavlings,
+      vacantKavlings,
+      occupancyRate,
+      dataHealthScore,
+      pendingConflicts,
+      pendingNormalizations,
+      divisionCompliance,
+      activeConflicts,
+    };
+  }, [activeTenantsList, activeLocationsList, activeValidationsList, stagingRows]);
+
+  return (
+    <DataContext.Provider
+      value={{
+        tenants: activeTenantsList,
+        locations: activeLocationsList,
+        utilities: activeUtilitiesList,
+        auditLogs: activeAuditLogsList,
+        validations: activeValidationsList,
+        users: activeUsersList,
+        kamusRules,
+        stagingRows,
+        loading,
+        error: activeError,
+        dashboardStats,
+        refreshAll,
+        setStagingRows,
+        toggleKamusRuleLocal,
+        addTenant,
+        editTenant,
+        addLocation,
+        editLocation,
+        addUtility,
+        editUtility,
+        commitStagingToMaster,
+        reviewValidationGate,
+        addUserAccount,
+        performPicHandover,
+        toggleUserStatus,
+      }}
+    >
+      {children}
+    </DataContext.Provider>
+  );
+}
+
+export function useData(): DataContextValue {
+  const ctx = useContext(DataContext);
+  if (!ctx) {
+    throw new Error("useData must be used within a DataProvider");
+  }
+  return ctx;
+}
