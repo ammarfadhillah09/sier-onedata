@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { buildDashboardExcelWorkbook } from "@/lib/excel-workbook";
 import type { LocationDTO, TenantDTO, UtilityRecordDTO } from "@/types/api";
 import type {
   DashboardStats,
@@ -20,115 +21,13 @@ export function exportDashboardExcel(
   stats: DashboardStats,
   complianceData: DivisionComplianceMetric[]
 ): void {
-  const wb = XLSX.utils.book_new();
-
-  // Sheet 1: Ringkasan Eksekutif
-  const summarySheet = XLSX.utils.json_to_sheet([
-    {
-      Metrik: "Total Entitas Tenant Induk Aktif",
-      Nilai: `${stats.totalActiveTenants} Entitas`,
-      Keterangan: "Terkonsolidasi dari 18 catatan lintas divisi (0 Duplikasi)",
-    },
-    {
-      Metrik: "Okupansi Kavling (K-01 s.d. K-14)",
-      Nilai: `${stats.occupiedKavlings} / ${stats.totalKavlings} (${stats.occupancyRate}%)`,
-      Keterangan: `Occupied: ${stats.occupiedKavlings}, Reserved: ${stats.reservedKavlings}, Vacant: ${stats.vacantKavlings}`,
-    },
-    {
-      Metrik: "Data Health Score",
-      Nilai: `${stats.dataHealthScore}%`,
-      Keterangan: "Target ambang standar kualitas data >= 80%",
-    },
-    {
-      Metrik: "Konflik Menunggu Resolusi",
-      Nilai: `${stats.pendingConflicts} Konflik`,
-      Keterangan: "Pemeriksaan silang kavling & normalisasi nama PT",
-    },
-    {
-      Metrik: "Efisiensi Waktu Rekap Bulanan",
-      Nilai: "72 Jam (3 Hari) -> < 12 Jam",
-      Keterangan: "Penghematan waktu rekap sebesar 83,3%",
-    },
-    ...complianceData.map((c) => ({
-      Metrik: `Skor Kepatuhan ${c.division}`,
-      Nilai: `${c.score}%`,
-      Keterangan: `${c.validCount} dari ${c.totalCount} baris valid (Target ${c.target}%)`,
-    })),
-  ]);
-  summarySheet["!cols"] = [{ wch: 36 }, { wch: 28 }, { wch: 56 }];
-  XLSX.utils.book_append_sheet(wb, summarySheet, "Ringkasan Eksekutif");
-
-  // Sheet 2: Master Tenant (No Keuangan / SDM columns)
-  const tenantRows = tenants.map((t) => {
-    const loc = locations.find((l) => l.tenant_id === t.id);
-    return {
-      "ID Tenant Induk": t.sier_tenant_code,
-      "Nama Perusahaan Baku": t.legal_name,
-      "NIB / NPWP": t.nib_npwp ?? "-",
-      "Sektor Industri": t.industry_sector,
-      "Kode Kavling Baku": loc?.sier_kavling_code ?? "-",
-      "Kode Lokal Bisnis": getLocalCode(t, "BISNIS"),
-      "Kode Lokal Aset": getLocalCode(t, "ASET"),
-      "Kode Lokal Utilitas": getLocalCode(t, "UTILITAS"),
-      "Status Tenant": t.status === "ACTIVE" ? "Aktif" : "Non-Aktif",
-    };
-  });
-  const tenantSheet = XLSX.utils.json_to_sheet(tenantRows);
-  tenantSheet["!cols"] = [
-    { wch: 16 },
-    { wch: 22 },
-    { wch: 22 },
-    { wch: 24 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 14 },
-  ];
-  XLSX.utils.book_append_sheet(wb, tenantSheet, "Master Tenant");
-
-  // Sheet 3: Master Lokasi Kavling
-  const locationRows = locations.map((l) => ({
-    "Kode Kavling Baku": l.sier_kavling_code,
-    "Zona / Blok": l.zone_block,
-    "Luas Lahan (m2)": l.area_sqm,
-    "Status Okupansi": l.occupancy_status,
-    "ID Tenant": l.tenant?.sier_tenant_code ?? "-",
-    "Nama Tenant": l.tenant?.legal_name ?? "Kosong / Tersedia",
-  }));
-  const locationSheet = XLSX.utils.json_to_sheet(locationRows);
-  locationSheet["!cols"] = [
-    { wch: 18 },
-    { wch: 24 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 24 },
-  ];
-  XLSX.utils.book_append_sheet(wb, locationSheet, "Master Lokasi Kavling");
-
-  // Sheet 4: Master Utilitas
-  const utilityRows = utilities.map((u) => ({
-    "Nomor Meter": u.meter_number,
-    "Jenis Layanan": u.utility_type,
-    "ID Tenant": u.tenant?.sier_tenant_code ?? "-",
-    "Nama Tenant": u.tenant?.legal_name ?? "-",
-    "Kode Kavling": u.location?.sier_kavling_code ?? "-",
-    "Pemakaian Bulanan": u.monthly_usage,
-    "Periode Tagih": u.billing_period,
-  }));
-  const utilitySheet = XLSX.utils.json_to_sheet(utilityRows);
-  utilitySheet["!cols"] = [
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 22 },
-    { wch: 14 },
-    { wch: 18 },
-    { wch: 14 },
-  ];
-  XLSX.utils.book_append_sheet(wb, utilitySheet, "Master Utilitas");
-
+  const wb = buildDashboardExcelWorkbook(
+    tenants,
+    locations,
+    utilities,
+    stats,
+    complianceData
+  );
   XLSX.writeFile(wb, "SIER-OneData_Laporan_Bulanan.xlsx");
 }
 

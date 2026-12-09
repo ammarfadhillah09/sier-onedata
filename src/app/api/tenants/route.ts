@@ -1,27 +1,79 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Division, TenantStatus } from "@prisma/client";
+import { Division, Prisma, TenantStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import {
+  buildPaginationMeta,
+  parseEnumParam,
+  parseOptionalPagination,
+  parseSearchParam,
+} from "@/lib/api-response";
 import { toTenantDTO } from "@/lib/mappers";
-import type { ApiResponse, CreateTenantRequest, TenantDTO } from "@/types/api";
+import type {
+  ApiResponse,
+  CreateTenantRequest,
+  TenantDTO,
+  TenantStatus as ApiTenantStatus,
+} from "@/types/api";
+
+const ALLOWED_TENANT_STATUSES: readonly ApiTenantStatus[] = ["ACTIVE", "INACTIVE"];
 
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
 
+  const searchParams = req.nextUrl.searchParams;
+  const pagination = parseOptionalPagination(searchParams);
+  if (!pagination.ok) return pagination.response;
+
+  const statusParam = parseEnumParam(
+    searchParams.get("status"),
+    ALLOWED_TENANT_STATUSES,
+    "status"
+  );
+  if (!statusParam.ok) return statusParam.response;
+
+  const search = parseSearchParam(searchParams);
+  const industrySector = searchParams.get("industry_sector")?.trim() || undefined;
+
+  const where: Prisma.TenantWhereInput = {
+    ...(statusParam.value ? { status: statusParam.value } : {}),
+    ...(industrySector
+      ? { industry_sector: { contains: industrySector, mode: "insensitive" } }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { sier_tenant_code: { contains: search, mode: "insensitive" } },
+            { legal_name: { contains: search, mode: "insensitive" } },
+            { nib_npwp: { contains: search, mode: "insensitive" } },
+            { industry_sector: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
   try {
-    const tenants = await prisma.tenant.findMany({
-      orderBy: { sier_tenant_code: "asc" },
-      include: {
-        locations: true,
-        code_mappings: true,
-        utility_records: true,
-      },
-    });
+    const { enabled, page, limit, skip } = pagination.value;
+
+    const [total, tenants] = await Promise.all([
+      prisma.tenant.count({ where }),
+      prisma.tenant.findMany({
+        where,
+        ...(enabled ? { skip, take: limit } : {}),
+        orderBy: { sier_tenant_code: "asc" },
+        include: {
+          locations: true,
+          code_mappings: true,
+          utility_records: true,
+        },
+      }),
+    ]);
 
     return NextResponse.json<ApiResponse<TenantDTO[]>>({
       success: true,
       data: tenants.map(toTenantDTO),
+      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
       error: null,
     });
   } catch (err) {

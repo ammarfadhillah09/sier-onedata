@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { Prisma } from "@prisma/client";
@@ -148,10 +149,10 @@ export async function requireAuth(
 export function verifyGatewayApiKey(
   req: NextRequest
 ): NextResponse<ApiResponse<null>> | null {
-  const configuredKey = process.env.REST_API_KEY;
   const providedKey = req.headers.get("x-api-key") ?? "";
+  const configuredKey = process.env.REST_API_KEY;
 
-  if (!configuredKey || providedKey !== configuredKey) {
+  if (!providedKey || !configuredKey) {
     return NextResponse.json<ApiResponse<null>>(
       {
         success: false,
@@ -165,6 +166,27 @@ export function verifyGatewayApiKey(
       { status: 401 }
     );
   }
+
+  const providedBuf = Buffer.from(providedKey, "utf8");
+  const configuredBuf = Buffer.from(configuredKey, "utf8");
+  if (
+    providedBuf.length !== configuredBuf.length ||
+    !timingSafeEqual(providedBuf, configuredBuf)
+  ) {
+    return NextResponse.json<ApiResponse<null>>(
+      {
+        success: false,
+        data: null,
+        error: {
+          code: "UNAUTHORIZED_API_KEY",
+          message:
+            "Header X-API-Key tidak valid atau tidak sesuai dengan konfigurasi REST_API_KEY.",
+        },
+      },
+      { status: 401 }
+    );
+  }
+
   return null;
 }
 
