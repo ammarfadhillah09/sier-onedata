@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { UtilityType } from "@prisma/client";
+import { Division, UtilityType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import { toUtilityRecordDTO } from "@/lib/mappers";
 import type { ApiResponse, UtilityRecordDTO } from "@/types/api";
 
@@ -18,6 +19,7 @@ export async function PATCH(
     meter_number?: string;
     monthly_usage?: number;
     billing_period?: string;
+    local_code_utilitas?: string | null;
   };
 
   try {
@@ -77,6 +79,15 @@ export async function PATCH(
         },
       });
 
+      let savedUtilitasCode: string | null = null;
+      if (next.tenant_id && body.local_code_utilitas?.trim()) {
+        savedUtilitasCode = await upsertDivisionCodeMapping(tx, {
+          tenantId: next.tenant_id,
+          division: Division.UTILITAS,
+          localCode: body.local_code_utilitas,
+        });
+      }
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action: "UTILITY_UPDATED",
@@ -88,6 +99,9 @@ export async function PATCH(
           meter_number: next.meter_number,
           monthly_usage: next.monthly_usage,
           billing_period: next.billing_period,
+          ...(savedUtilitasCode
+            ? { local_code_utilitas: savedUtilitasCode }
+            : {}),
         },
       });
 

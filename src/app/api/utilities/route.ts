@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma, UtilityType } from "@prisma/client";
+import { Division, Prisma, UtilityType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import {
   buildPaginationMeta,
   parseEnumParam,
@@ -139,6 +140,7 @@ export async function POST(req: NextRequest) {
     meter_number: string;
     monthly_usage: number;
     billing_period: string;
+    local_code_utilitas?: string | null;
   };
 
   try {
@@ -203,6 +205,15 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      let savedUtilitasCode: string | null = null;
+      if (record.tenant_id && body.local_code_utilitas?.trim()) {
+        savedUtilitasCode = await upsertDivisionCodeMapping(tx, {
+          tenantId: record.tenant_id,
+          division: Division.UTILITAS,
+          localCode: body.local_code_utilitas,
+        });
+      }
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action: "UTILITY_CREATED",
@@ -216,6 +227,9 @@ export async function POST(req: NextRequest) {
           meter_number: record.meter_number,
           monthly_usage: record.monthly_usage,
           billing_period: record.billing_period,
+          ...(savedUtilitasCode
+            ? { local_code_utilitas: savedUtilitasCode }
+            : {}),
         },
       });
 

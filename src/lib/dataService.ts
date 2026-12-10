@@ -85,6 +85,7 @@ export function createLocation(input: {
   area_sqm: number;
   occupancy_status: OccupancyStatus;
   tenant_id?: string | null;
+  local_code_aset?: string | null;
 }): Promise<LocationDTO> {
   return apiFetch<LocationDTO>("/api/locations", {
     method: "POST",
@@ -115,6 +116,7 @@ export function createUtility(input: {
   meter_number: string;
   monthly_usage: number;
   billing_period: string;
+  local_code_utilitas?: string | null;
 }): Promise<UtilityRecordDTO> {
   return apiFetch<UtilityRecordDTO>("/api/utilities", {
     method: "POST",
@@ -129,6 +131,7 @@ export function updateUtility(
     meter_number?: string;
     monthly_usage?: number;
     billing_period?: string;
+    local_code_utilitas?: string | null;
   }
 ): Promise<UtilityRecordDTO> {
   return apiFetch<UtilityRecordDTO>(`/api/utilities/${id}`, {

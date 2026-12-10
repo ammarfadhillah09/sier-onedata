@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OccupancyStatus, Prisma } from "@prisma/client";
+import { Division, OccupancyStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import {
   buildPaginationMeta,
   parseEnumParam,
@@ -120,6 +121,7 @@ export async function POST(req: NextRequest) {
     area_sqm: number;
     occupancy_status?: OccupancyStatus;
     tenant_id?: string | null;
+    local_code_aset?: string | null;
   };
 
   try {
@@ -175,6 +177,15 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      let savedAsetCode: string | null = null;
+      if (location.tenant_id && body.local_code_aset?.trim()) {
+        savedAsetCode = await upsertDivisionCodeMapping(tx, {
+          tenantId: location.tenant_id,
+          division: Division.ASET,
+          localCode: body.local_code_aset,
+        });
+      }
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action: "LOCATION_CREATED",
@@ -187,6 +198,7 @@ export async function POST(req: NextRequest) {
           area_sqm: location.area_sqm,
           occupancy_status: location.occupancy_status,
           tenant_id: location.tenant_id,
+          ...(savedAsetCode ? { local_code_aset: savedAsetCode } : {}),
         },
       });
 

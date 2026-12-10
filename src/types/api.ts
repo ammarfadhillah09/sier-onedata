@@ -161,6 +161,7 @@ export interface UpdateLocationRequest {
   area_sqm?: number;
   occupancy_status?: OccupancyStatus;
   tenant_id?: string | null;
+  local_code_aset?: string | null;
 }
 
 export interface SubmitValidationRequest {
