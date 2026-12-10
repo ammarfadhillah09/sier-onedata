@@ -111,7 +111,6 @@ export default function MasterDataPage() {
     [selectedTenantId, tenants]
   );
 
-  // Dynamic topbar breadcrumb synchronization (matches Revision #4)
   useEffect(() => {
     if (selectedTenant) {
       setBreadcrumbTrail([
@@ -185,7 +184,6 @@ export default function MasterDataPage() {
     });
   }, [utilities, search, statusFilter]);
 
-  // Live Kamus Data hints inside Create/Edit Tenant modal (Mockup Page 12)
   const liveTenantValidationWarning = useMemo(() => {
     const trimmed = tLegalName.trim();
     if (!trimmed) return null;
@@ -256,7 +254,9 @@ export default function MasterDataPage() {
       }
       setTenantModal(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Gagal menyimpan tenant.");
+      setFormError(
+        err instanceof Error ? err.message : "Gagal menyimpan tenant."
+      );
     } finally {
       setSaving(false);
     }
@@ -312,7 +312,9 @@ export default function MasterDataPage() {
       }
       setLocationModal(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Gagal menyimpan lokasi.");
+      setFormError(
+        err instanceof Error ? err.message : "Gagal menyimpan lokasi."
+      );
     } finally {
       setSaving(false);
     }
@@ -399,7 +401,7 @@ export default function MasterDataPage() {
   const previewAutoSierCode = `SIER-TNT-${String(tenants.length + 1).padStart(3, "0")}`;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {selectedTenant ? (
         <TenantDetail360
           tenant={selectedTenant}
@@ -417,37 +419,37 @@ export default function MasterDataPage() {
       ) : (
         <>
           {/* Top Info & Underline Tabs */}
-          <div className="bg-white rounded-2xl border border-slate-200 px-5 pt-5 pb-4 shadow-2xs space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <h1 className="text-lg sm:text-xl font-bold text-[#083B70]">
+                <h1 className="text-xl sm:text-2xl font-bold text-[#083B70]">
                   Direktori Data Induk (Single Source of Truth)
                 </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
                   Pusat konsolidasi Master Tenant, Master Lokasi / Kavling (K-01
                   s.d. K-12), dan Master Utilitas yang terikat ID Induk Tunggal.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <Link
                   href="/validation-gate"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3.5 py-2 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 px-4 py-2.5 text-sm font-semibold transition-colors"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#0B4A82]" />
+                  <FileSpreadsheet className="h-4 w-4 text-[#0B4A82]" />
                   <span>Impor Excel (.xlsx)</span>
                 </Link>
                 {canAddCurrentTab ? (
                   <button
                     type="button"
                     onClick={handleAddCurrentTab}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2 text-xs font-semibold transition-colors shadow-2xs"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold transition-colors shadow-2xs"
                   >
                     <Plus className="h-4 w-4" />
                     <span>{currentAddLabel}</span>
                   </button>
                 ) : (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-medium text-slate-600">
-                    <Lock className="h-3.5 w-3.5 text-slate-400" />
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
+                    <Lock className="h-3.5 w-3.5 text-slate-500" />
                     <span>Read-Only sesuai RBAC</span>
                   </div>
                 )}
@@ -455,23 +457,23 @@ export default function MasterDataPage() {
             </div>
 
             {/* 3 Master Data Underline Tabs */}
-            <div className="flex flex-wrap gap-2 border-b border-slate-200">
+            <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 [&>button]:shrink-0">
               <button
                 type="button"
                 onClick={() => handleSwitchTab("tenants")}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
                   activeTab === "tenants"
                     ? "border-[#0B4A82] text-[#083B70]"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <Building2 className="h-4 w-4" />
                 <span>Master Tenant ({tenants.length})</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                     allowTenantWrite
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-slate-100 text-slate-500"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {allowTenantWrite ? "Akses Edit" : "Read-Only"}
@@ -481,19 +483,19 @@ export default function MasterDataPage() {
               <button
                 type="button"
                 onClick={() => handleSwitchTab("locations")}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
                   activeTab === "locations"
                     ? "border-[#0B4A82] text-[#083B70]"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <MapPin className="h-4 w-4" />
                 <span>Master Lokasi / Kavling ({locations.length})</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                     allowLocationWrite
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-slate-100 text-slate-500"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {allowLocationWrite ? "Akses Edit" : "Read-Only"}
@@ -503,19 +505,19 @@ export default function MasterDataPage() {
               <button
                 type="button"
                 onClick={() => handleSwitchTab("utilities")}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
                   activeTab === "utilities"
                     ? "border-[#0B4A82] text-[#083B70]"
-                    : "border-transparent text-slate-500 hover:text-slate-800"
+                    : "border-transparent text-slate-600 hover:text-slate-900"
                 }`}
               >
                 <Zap className="h-4 w-4" />
                 <span>Master Utilitas ({utilities.length})</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                     allowUtilityWrite
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-slate-100 text-slate-500"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {allowUtilityWrite ? "Akses Edit" : "Read-Only"}
@@ -524,22 +526,22 @@ export default function MasterDataPage() {
             </div>
 
             {/* Search & Filter */}
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col sm:flex-row gap-4">
               <div className="relative flex-1">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari ID Induk (SIER-TNT-xxx), Nama PT Baku, Kode Kavling, atau Kode Lokal (T-01, AST-01, UT-01)..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 focus:border-[#0B4A82] focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 focus:border-[#0B4A82] focus:outline-none"
               >
                 <option value="ALL">Semua Status</option>
                 {activeTab === "tenants" && (
@@ -570,8 +572,8 @@ export default function MasterDataPage() {
           {activeTab === "tenants" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <table className="w-full min-w-[768px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">ID Induk Tunggal</th>
                       <th className="px-4 py-3.5">Nama Tenant Baku</th>
@@ -589,7 +591,7 @@ export default function MasterDataPage() {
                       <tr>
                         <td
                           colSpan={7}
-                          className="px-4 py-10 text-center text-slate-500"
+                          className="px-4 py-12 text-center text-slate-600"
                         >
                           Data induk tidak ditemukan.
                         </td>
@@ -616,12 +618,12 @@ export default function MasterDataPage() {
 
                         return (
                           <tr key={t.id} className="hover:bg-slate-50/70">
-                            <td className="px-4 py-3.5 font-mono font-bold text-[#083B70] whitespace-nowrap">
-                              <span className="inline-flex rounded-lg bg-blue-50 border border-blue-200 px-2 py-1">
+                            <td className="px-4 py-4 font-mono font-bold text-[#083B70] whitespace-nowrap align-middle">
+                              <span className="inline-flex rounded-lg bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs">
                                 {t.sier_tenant_code}
                               </span>
                             </td>
-                            <td className="px-4 py-3.5">
+                            <td className="px-4 py-4 align-middle leading-relaxed">
                               <button
                                 type="button"
                                 onClick={() => setSelectedTenantId(t.id)}
@@ -629,43 +631,43 @@ export default function MasterDataPage() {
                               >
                                 {t.legal_name}
                               </button>
-                              <p className="text-[11px] text-slate-500">
+                              <p className="mt-1 text-xs text-slate-600">
                                 NIB/NPWP: {t.nib_npwp ?? "-"} &bull;{" "}
                                 {t.industry_sector}
                               </p>
                             </td>
-                            <td className="px-4 py-3.5">
+                            <td className="px-4 py-4 align-middle leading-relaxed">
                               {conflictDetail ? (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-red-50 border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700">
+                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700">
                                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                                   Konflik: {conflictDetail}
                                 </span>
                               ) : loc ? (
                                 <div>
-                                  <span className="font-mono font-bold text-slate-800">
+                                  <span className="font-mono font-bold text-slate-900">
                                     {loc.sier_kavling_code}
                                   </span>
-                                  <p className="text-[11px] text-slate-500">
+                                  <p className="mt-0.5 text-xs text-slate-600">
                                     {loc.zone_block}
                                   </p>
                                 </div>
                               ) : (
-                                <span className="text-slate-400">
+                                <span className="text-slate-500">
                                   Belum dialokasikan
                                 </span>
                               )}
                             </td>
-                            <td className="px-4 py-3.5">
-                              <div className="flex flex-wrap gap-1">
+                            <td className="px-4 py-4 align-middle">
+                              <div className="flex flex-wrap gap-1.5">
                                 {tUtils.length === 0 ? (
-                                  <span className="text-slate-400">-</span>
+                                  <span className="text-slate-500">-</span>
                                 ) : (
                                   Array.from(
                                     new Set(tUtils.map((u) => u.utility_type))
                                   ).map((type) => (
                                     <span
                                       key={type}
-                                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                      className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800"
                                     >
                                       {type === "WATER"
                                         ? "Air"
@@ -677,35 +679,35 @@ export default function MasterDataPage() {
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5">
-                              <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
-                                <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-blue-700">
+                            <td className="px-4 py-4 align-middle">
+                              <div className="flex flex-wrap gap-2 font-mono text-xs">
+                                <span className="rounded-md bg-blue-50 border border-blue-200 px-2.5 py-1 font-semibold text-blue-800">
                                   {bisnisCode}
                                 </span>
-                                <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-semibold text-indigo-700">
+                                <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-1 font-semibold text-indigo-800">
                                   {asetCode}
                                 </span>
-                                <span className="rounded-md bg-cyan-50 border border-cyan-200 px-2 py-0.5 font-semibold text-cyan-800">
+                                <span className="rounded-md bg-cyan-50 border border-cyan-200 px-2.5 py-1 font-semibold text-cyan-800">
                                   {utilitasCode}
                                 </span>
                               </div>
                             </td>
-                            <td className="px-4 py-3.5">
+                            <td className="px-4 py-4 align-middle">
                               <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
                                   t.status === "ACTIVE"
                                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                    : "bg-slate-100 text-slate-600 border border-slate-200"
+                                    : "bg-slate-100 text-slate-700 border border-slate-200"
                                 }`}
                               >
                                 {t.status === "ACTIVE" ? "Aktif" : "Non-Aktif"}
                               </span>
                             </td>
-                            <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                            <td className="px-4 py-4 text-right whitespace-nowrap space-x-2 align-middle">
                               <button
                                 type="button"
                                 onClick={() => setSelectedTenantId(t.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800"
                                 title="Buka Profil Terpadu 360°"
                               >
                                 <Eye className="h-3.5 w-3.5" />
@@ -715,7 +717,7 @@ export default function MasterDataPage() {
                                 type="button"
                                 disabled={!allowTenantWrite}
                                 onClick={() => openTenantEdit(t)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 text-[11px] font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
                                 title={
                                   allowTenantWrite
                                     ? "Edit Master Tenant"
@@ -733,13 +735,13 @@ export default function MasterDataPage() {
                   </tbody>
                 </table>
               </div>
-              <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between">
+              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex items-center justify-between">
                 <span>
                   Menampilkan {filteredTenants.length} entitas induk tunggal (0
                   duplikasi).
                 </span>
-                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                  <ShieldCheck className="h-4 w-4" />
                   Keuangan &amp; SDM Terisolasi
                 </span>
               </div>
@@ -750,8 +752,8 @@ export default function MasterDataPage() {
           {activeTab === "locations" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <table className="w-full min-w-[768px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">Kode Kavling Baku</th>
                       <th className="px-4 py-3.5">Zona / Blok Kawasan</th>
@@ -775,55 +777,55 @@ export default function MasterDataPage() {
                         )?.local_code ?? "-";
                       return (
                         <tr key={loc.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3.5 font-mono font-bold text-[#083B70]">
+                          <td className="px-4 py-4 font-mono font-bold text-[#083B70]">
                             {loc.sier_kavling_code}
                           </td>
-                          <td className="px-4 py-3.5 font-medium text-slate-800">
+                          <td className="px-4 py-4 font-medium text-slate-900">
                             {loc.zone_block}
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-slate-700 tabular-nums">
+                          <td className="px-4 py-4 font-mono text-slate-800 tabular-nums">
                             {loc.area_sqm.toLocaleString("id-ID")} m²
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-4">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold border ${
                                 loc.occupancy_status === "OCCUPIED"
-                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  ? "bg-blue-50 text-blue-800 border-blue-200"
                                   : loc.occupancy_status === "RESERVED"
-                                    ? "bg-amber-50 text-amber-700 border-amber-200"
-                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                                    : "bg-slate-100 text-slate-700 border-slate-200"
                               }`}
                             >
                               {loc.occupancy_status}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-4 leading-relaxed">
                             {loc.tenant ? (
                               <div>
                                 <span className="font-semibold text-slate-900">
                                   {loc.tenant.legal_name}
                                 </span>
-                                <span className="ml-2 font-mono text-[11px] text-[#0B4A82]">
+                                <span className="ml-2 font-mono text-xs text-[#0B4A82] font-semibold">
                                   ({loc.tenant.sier_tenant_code})
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-slate-400">
+                              <span className="text-slate-500">
                                 Kosong / Belum Terisi
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 font-mono">
-                            <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                          <td className="px-4 py-4 font-mono">
+                            <span className="rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-1 text-xs font-semibold text-indigo-800">
                               {asetCode}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-right">
+                          <td className="px-4 py-4 text-right">
                             <button
                               type="button"
                               disabled={!allowLocationWrite}
                               onClick={() => openLocationEdit(loc)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 text-[11px] font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
                               title={
                                 allowLocationWrite
                                   ? "Edit Master Lokasi"
@@ -847,8 +849,8 @@ export default function MasterDataPage() {
           {activeTab === "utilities" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <table className="w-full min-w-[768px] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">Nomor Meter</th>
                       <th className="px-4 py-3.5">Jenis Layanan</th>
@@ -878,62 +880,62 @@ export default function MasterDataPage() {
 
                       return (
                         <tr key={ut.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3.5 font-mono font-bold text-[#083B70]">
+                          <td className="px-4 py-4 font-mono font-bold text-[#083B70]">
                             {ut.meter_number}
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-4">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${
                                 ut.utility_type === "WATER"
-                                  ? "bg-sky-50 text-sky-700 border-sky-200"
+                                  ? "bg-sky-50 text-sky-800 border-sky-200"
                                   : ut.utility_type === "ELECTRICITY"
                                     ? "bg-amber-50 text-amber-800 border-amber-200"
                                     : "bg-teal-50 text-teal-800 border-teal-200"
                               }`}
                             >
                               {ut.utility_type === "WATER" && (
-                                <Droplets className="h-3 w-3" />
+                                <Droplets className="h-3.5 w-3.5" />
                               )}
                               {ut.utility_type === "ELECTRICITY" && (
-                                <Zap className="h-3 w-3" />
+                                <Zap className="h-3.5 w-3.5" />
                               )}
                               {ut.utility_type}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-4 leading-relaxed">
                             <p className="font-semibold text-slate-900">
                               {ut.tenant?.legal_name ?? "-"}
                             </p>
-                            <p className="font-mono text-[11px] text-slate-500">
+                            <p className="mt-0.5 font-mono text-xs text-slate-600">
                               {ut.tenant?.sier_tenant_code ?? "-"}
                             </p>
                           </td>
-                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-800">
+                          <td className="px-4 py-4 font-mono font-semibold text-slate-900">
                             {ut.location?.sier_kavling_code ?? "-"}
                           </td>
-                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-800 tabular-nums">
+                          <td className="px-4 py-4 font-mono font-semibold text-slate-900 tabular-nums">
                             {ut.monthly_usage.toLocaleString("id-ID")}{" "}
                             {ut.utility_type === "ELECTRICITY" ? "kWh" : "m³"}
                             {isContohAElectricity && (
-                              <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] text-amber-800">
+                              <span className="ml-2 rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800">
                                 555 kVA
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-slate-600">
+                          <td className="px-4 py-4 font-mono text-slate-700">
                             {ut.billing_period}
                           </td>
-                          <td className="px-4 py-3.5 font-mono">
-                            <span className="rounded-md bg-cyan-50 border border-cyan-200 px-2 py-0.5 text-[11px] font-semibold text-cyan-800">
+                          <td className="px-4 py-4 font-mono">
+                            <span className="rounded-md bg-cyan-50 border border-cyan-200 px-2.5 py-1 text-xs font-semibold text-cyan-800">
                               {utCode}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-right">
+                          <td className="px-4 py-4 text-right">
                             <button
                               type="button"
                               disabled={!allowUtilityWrite}
                               onClick={() => openUtilityEdit(ut)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1.5 text-[11px] font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-semibold text-[#083B70] disabled:opacity-40 disabled:cursor-not-allowed"
                               title={
                                 allowUtilityWrite
                                   ? "Edit Master Utilitas"
@@ -960,32 +962,32 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveTenant}
-            className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#083B70]">
                   {tenantModal.mode === "create"
                     ? "Tambah Entitas Master Tenant Baru"
                     : `Edit Tenant ${tenantModal.item?.sier_tenant_code}`}
                 </h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Pemilik Data: Divisi Bisnis &bull; Terikat Kamus Data Standar
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setTenantModal(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-5">
               {tenantModal.mode === "create" && (
-                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 flex items-center justify-between text-xs">
-                  <span className="text-slate-600">
+                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 flex items-center justify-between text-sm">
+                  <span className="text-slate-700 font-medium">
                     ID Induk Tunggal Otomatis:
                   </span>
                   <span className="font-mono font-bold text-[#083B70]">
@@ -995,13 +997,13 @@ export default function MasterDataPage() {
               )}
 
               {formError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 leading-relaxed">
                   {formError}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Nama Perusahaan Terstandar (Wajib awalan PT)
                 </label>
                 <input
@@ -1009,19 +1011,19 @@ export default function MasterDataPage() {
                   required
                   value={tLegalName}
                   onChange={(e) => setTLegalName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#0B4A82] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:outline-none"
                 />
                 {liveTenantValidationWarning && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                     <span>{liveTenantValidationWarning}</span>
                   </p>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     NIB / NPWP Perusahaan
                   </label>
                   <input
@@ -1029,12 +1031,12 @@ export default function MasterDataPage() {
                     value={tNibNpwp}
                     onChange={(e) => setTNibNpwp(e.target.value)}
                     placeholder="07.xxx.xxx.x-609.000"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono focus:border-[#0B4A82] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-[#0B4A82] focus:outline-none"
                   />
                 </div>
                 {tenantModal.mode === "create" ? (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                       Kode Lokal Bisnis (T-xx)
                     </label>
                     <input
@@ -1042,12 +1044,12 @@ export default function MasterDataPage() {
                       required
                       value={tLocalCode}
                       onChange={(e) => setTLocalCode(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono focus:border-[#0B4A82] focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:border-[#0B4A82] focus:outline-none"
                     />
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                       Status Tenant
                     </label>
                     <select
@@ -1055,7 +1057,7 @@ export default function MasterDataPage() {
                       onChange={(e) =>
                         setTStatus(e.target.value as TenantStatus)
                       }
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#0B4A82] focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:outline-none"
                     >
                       <option value="ACTIVE">ACTIVE</option>
                       <option value="INACTIVE">INACTIVE</option>
@@ -1065,7 +1067,7 @@ export default function MasterDataPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Sektor Industri
                 </label>
                 <input
@@ -1073,23 +1075,23 @@ export default function MasterDataPage() {
                   required
                   value={tSector}
                   onChange={(e) => setTSector(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-[#0B4A82] focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setTenantModal(null)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
               >
                 {saving ? "Menyimpan..." : "Simpan & Catat Audit"}
               </button>
@@ -1103,7 +1105,7 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveLocation}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1114,21 +1116,21 @@ export default function MasterDataPage() {
               <button
                 type="button"
                 onClick={() => setLocationModal(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
                 {formError}
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Kode Kavling (K-01 s.d. K-12)
                 </label>
                 <input
@@ -1137,11 +1139,11 @@ export default function MasterDataPage() {
                   disabled={locationModal.mode === "edit"}
                   value={lCode}
                   onChange={(e) => setLCode(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono disabled:bg-slate-100"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono disabled:bg-slate-100"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Luas Lahan (m²)
                 </label>
                 <input
@@ -1150,13 +1152,13 @@ export default function MasterDataPage() {
                   min={100}
                   value={lArea}
                   onChange={(e) => setLArea(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Zona / Blok Kawasan
               </label>
               <input
@@ -1164,13 +1166,13 @@ export default function MasterDataPage() {
                 required
                 value={lZone}
                 onChange={(e) => setLZone(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Status Okupansi
                 </label>
                 <select
@@ -1178,7 +1180,7 @@ export default function MasterDataPage() {
                   onChange={(e) =>
                     setLStatus(e.target.value as OccupancyStatus)
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                 >
                   <option value="OCCUPIED">OCCUPIED</option>
                   <option value="RESERVED">RESERVED</option>
@@ -1186,13 +1188,13 @@ export default function MasterDataPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Tenant Penghuni
                 </label>
                 <select
                   value={lTenantId}
                   onChange={(e) => setLTenantId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                 >
                   <option value="">— Kosong —</option>
                   {tenants.map((t) => (
@@ -1204,18 +1206,18 @@ export default function MasterDataPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setLocationModal(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
               >
                 {saving ? "Menyimpan..." : "Simpan & Catat Audit"}
               </button>
@@ -1229,7 +1231,7 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveUtility}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1240,28 +1242,28 @@ export default function MasterDataPage() {
               <button
                 type="button"
                 onClick={() => setUtilityModal(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {formError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
                 {formError}
               </div>
             )}
 
             {utilityModal.mode === "create" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     Tenant Induk
                   </label>
                   <select
                     value={uTenantId}
                     onChange={(e) => setUTenantId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
                     {tenants.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -1271,13 +1273,13 @@ export default function MasterDataPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     Kavling Baku
                   </label>
                   <select
                     value={uLocationId}
                     onChange={(e) => setULocationId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
                     {locations.map((l) => (
                       <option key={l.id} value={l.id}>
@@ -1289,15 +1291,15 @@ export default function MasterDataPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Jenis Layanan
                 </label>
                 <select
                   value={uType}
                   onChange={(e) => setUType(e.target.value as UtilityType)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                 >
                   <option value="WATER">WATER (Air Industri)</option>
                   <option value="ELECTRICITY">ELECTRICITY (Listrik)</option>
@@ -1305,7 +1307,7 @@ export default function MasterDataPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Nomor Meter
                 </label>
                 <input
@@ -1313,14 +1315,14 @@ export default function MasterDataPage() {
                   required
                   value={uMeter}
                   onChange={(e) => setUMeter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Pemakaian Bulanan
                 </label>
                 <input
@@ -1329,11 +1331,11 @@ export default function MasterDataPage() {
                   required
                   value={uUsage}
                   onChange={(e) => setUUsage(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Periode Tagih
                 </label>
                 <input
@@ -1342,23 +1344,23 @@ export default function MasterDataPage() {
                   value={uPeriod}
                   onChange={(e) => setUPeriod(e.target.value)}
                   placeholder="2026-11"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setUtilityModal(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
               >
                 {saving ? "Menyimpan..." : "Simpan & Catat Audit"}
               </button>

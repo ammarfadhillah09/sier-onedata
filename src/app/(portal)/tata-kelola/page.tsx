@@ -146,7 +146,7 @@ export default function TataKelolaPage() {
         <h2 className="mt-4 text-lg font-bold text-[#083B70]">
           Akses Khusus Divisi IT
         </h2>
-        <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+        <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
           Halaman <strong>Kamus Data &amp; API</strong> (Aturan Kamus Data,
           Manajemen Akun &amp; Serah Terima PIC, serta REST API Gateway) hanya
           dapat diakses oleh role <strong>Divisi IT</strong> sesuai pemisahan
@@ -155,7 +155,7 @@ export default function TataKelolaPage() {
         <div className="mt-6 flex justify-center">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-5 py-2.5 text-sm font-semibold transition-colors"
           >
             Kembali ke Dashboard
           </Link>
@@ -312,38 +312,38 @@ export default function TataKelolaPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header & 3 Underline Sub-Tabs */}
-      <div className="bg-white rounded-2xl border border-slate-200 px-5 pt-5 pb-0 shadow-2xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-slate-200 px-6 pt-6 pb-0 shadow-2xs space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold text-[#083B70]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#083B70]">
                 Tata Kelola Teknis &amp; Standarisasi Sistem
               </h1>
-              <span className="rounded-full bg-[#083B70] text-white px-2.5 py-0.5 text-[10.5px] font-bold">
+              <span className="rounded-full bg-[#083B70] text-white px-3 py-1 text-xs font-bold">
                 Divisi IT
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
               Konfigurasi aturan Kamus Data, manajemen akun &amp; serah terima
               PIC di PostgreSQL, serta pengawasan REST API Gateway Read-Only.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 self-start">
+          <span className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700 self-start shrink-0">
             <ShieldCheck className="h-4 w-4" />
             Tanpa ubah data operasional harian
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+        <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-t border-slate-100 pt-2 [&>button]:shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("kamus")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === "kamus"
                 ? "border-[#0B4A82] text-[#083B70]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             <BookOpen className="h-4 w-4" />
@@ -353,10 +353,10 @@ export default function TataKelolaPage() {
           <button
             type="button"
             onClick={() => setActiveTab("users")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === "users"
                 ? "border-[#0B4A82] text-[#083B70]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             <Users className="h-4 w-4" />
@@ -368,10 +368,10 @@ export default function TataKelolaPage() {
           <button
             type="button"
             onClick={() => setActiveTab("gateway")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === "gateway"
                 ? "border-[#0B4A82] text-[#083B70]"
-                : "border-transparent text-slate-500 hover:text-slate-800"
+                : "border-transparent text-slate-600 hover:text-slate-900"
             }`}
           >
             <Server className="h-4 w-4" />
@@ -382,14 +382,14 @@ export default function TataKelolaPage() {
 
       {/* TAB 1: Aturan Kamus Data (Mockup Pages 5 & 11) */}
       {activeTab === "kamus" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-[#083B70]">
+                <h2 className="text-base font-bold text-[#083B70]">
                   Konfigurasi Kamus Data Standar (Validation Rules)
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Parameter baku yang dibaca mesin validasi pada Validation
                   &amp; Conflict Gate.
                 </p>
@@ -397,53 +397,53 @@ export default function TataKelolaPage() {
               <button
                 type="button"
                 onClick={() => setRuleModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-3.5 py-2 text-xs font-semibold self-start shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold self-start shrink-0"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4" />
                 <span>Tambah Aturan Baku</span>
               </button>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <table className="w-full min-w-[768px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="px-4 py-3">Aturan &amp; Target Skema</th>
-                    <th className="px-4 py-3">Parameter Baku</th>
-                    <th className="px-4 py-3 text-right">Status</th>
+                    <th className="px-5 py-3.5">Aturan &amp; Target Skema</th>
+                    <th className="px-5 py-3.5">Parameter Baku</th>
+                    <th className="px-5 py-3.5 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {kamusRules.map((rule) => (
                     <tr key={rule.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5">
+                      <td className="px-5 py-4 leading-relaxed">
                         <p className="font-bold text-slate-900">
                           {rule.kategori_aturan}
                         </p>
-                        <p className="font-mono text-[11px] text-slate-500 mt-0.5">
+                        <p className="font-mono text-xs text-slate-600 mt-1">
                           {rule.target_skema}
                         </p>
-                        <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                        <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
                           {rule.keterangan}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#083B70] font-semibold max-w-[200px]">
+                      <td className="px-5 py-4 font-mono text-xs text-[#083B70] font-semibold max-w-[230px] leading-relaxed">
                         {rule.nilai_baku}
                       </td>
-                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                      <td className="px-5 py-4 text-right whitespace-nowrap">
                         {rule.is_locked ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-300 px-3 py-1 text-[11px] font-bold text-slate-700">
-                            <Lock className="h-3 w-3 text-slate-500" />
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-300 px-3 py-1 text-xs font-bold text-slate-800">
+                            <Lock className="h-3.5 w-3.5 text-slate-600" />
                             Locked ON
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => toggleKamusRuleLocal(rule.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
                               rule.is_active
                                 ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
-                                : "bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200"
+                                : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200"
                             }`}
                           >
                             <span
@@ -465,23 +465,23 @@ export default function TataKelolaPage() {
           </div>
 
           {/* Right Quick API Preview Card (Page 5 — 555 kVA consistency!) */}
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
-            <div className="flex items-start justify-between gap-2">
+          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-[#083B70]">
+                <h2 className="text-base font-bold text-[#083B70]">
                   REST API Gateway (Read-Only JSON untuk SIER-09)
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
                   Skema respons baku PT Contoh A (555 kVA, K-01) untuk integrasi
                   spasial &amp; utilitas.
                 </p>
               </div>
-              <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+              <span className="rounded bg-emerald-50 border border-emerald-200 px-2.5 py-1 font-mono text-xs font-bold text-emerald-700 shrink-0">
                 GET ONLY
               </span>
             </div>
 
-            <div className="space-y-1.5 font-mono text-[11px]">
+            <div className="space-y-2 font-mono text-xs">
               {[
                 "GET /api/v1/tenants",
                 "GET /api/v1/locations/{kode_kavling}",
@@ -490,15 +490,15 @@ export default function TataKelolaPage() {
               ].map((ep) => (
                 <div
                   key={ep}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[#083B70] font-semibold"
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[#083B70] font-semibold"
                 >
                   {ep}
                 </div>
               ))}
             </div>
 
-            <div className="rounded-xl bg-slate-950 text-emerald-200 p-3.5 overflow-x-auto border border-slate-800">
-              <pre className="text-[11px] font-mono leading-relaxed">
+            <div className="rounded-xl bg-slate-950 text-emerald-200 p-4 overflow-x-auto border border-slate-800">
+              <pre className="text-xs font-mono leading-relaxed">
                 {JSON.stringify(SAMPLE_SIER09_UTILITY_JSON, null, 2)}
               </pre>
             </div>
@@ -506,10 +506,10 @@ export default function TataKelolaPage() {
             <button
               type="button"
               onClick={() => setActiveTab("gateway")}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white py-2.5 px-4 text-xs font-semibold transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white py-3 px-4 text-sm font-semibold transition-colors"
             >
               <span>Buka Uji Coba Langsung REST API Gateway</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -517,25 +517,26 @@ export default function TataKelolaPage() {
 
       {/* TAB 2: Manajemen Akun & Serah Terima PIC (Mockup Pages 8 & 9) */}
       {activeTab === "users" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Registration + Handover Mode Form */}
           <form
             onSubmit={handleSubmitPicForm}
-            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4"
+            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5"
           >
             <div>
-              <h2 className="text-sm font-bold text-[#083B70]">
+              <h2 className="text-base font-bold text-[#083B70]">
                 Daftarkan Akun PIC Baru &amp; Kirim Link Aktivasi
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-sm text-slate-600 mt-1 leading-relaxed">
                 Terhubung langsung ke tabel{" "}
-                <code className="font-mono">users</code> &amp;{" "}
-                <code className="font-mono">audit_logs</code> di PostgreSQL.
+                <code className="font-mono text-xs">users</code> &amp;{" "}
+                <code className="font-mono text-xs">audit_logs</code> di
+                PostgreSQL.
               </p>
             </div>
 
             {/* Handover Toggle */}
-            <label className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 p-3 cursor-pointer text-xs">
+            <label className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 cursor-pointer text-sm">
               <input
                 type="checkbox"
                 checked={handoverMode}
@@ -545,13 +546,13 @@ export default function TataKelolaPage() {
                     setHandoverTargetId(activeUsersForHandover[0]?.id ?? "");
                   }
                 }}
-                className="mt-0.5 rounded border-slate-300 text-[#0B4A82]"
+                className="mt-1 rounded border-slate-300 text-[#0B4A82]"
               />
               <div>
                 <p className="font-bold text-[#083B70]">
                   Mode Serah Terima PIC (Handover Mutasi)
                 </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-700 mt-1 leading-relaxed">
                   Nonaktifkan akun PIC lama dan wariskan role divisinya ke PIC
                   pengganti dalam satu transaksi audit.
                 </p>
@@ -560,14 +561,14 @@ export default function TataKelolaPage() {
 
             {handoverMode && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Gantikan PIC Lama (Mutasi / Nonaktif)
                 </label>
                 <select
                   required
                   value={handoverTargetId}
                   onChange={(e) => setHandoverTargetId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900"
                 >
                   {activeUsersForHandover.length === 0 ? (
                     <option value="">Tidak ada akun aktif lain</option>
@@ -583,14 +584,14 @@ export default function TataKelolaPage() {
             )}
 
             {userError && (
-              <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
                 <span>{userError}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Nama Lengkap PIC {handoverMode ? "Pengganti" : ""}
               </label>
               <input
@@ -599,12 +600,12 @@ export default function TataKelolaPage() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Contoh: Siti Rahmawati (PIC Divisi Bisnis)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Email Korporat
               </label>
               <input
@@ -613,19 +614,19 @@ export default function TataKelolaPage() {
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="nama.divisi@sier.id"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900"
               />
             </div>
 
             {!handoverMode && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Role Divisi RBAC
                 </label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as Role)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900"
                 >
                   {ALL_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -639,7 +640,7 @@ export default function TataKelolaPage() {
             <div>
               <label
                 htmlFor="admin-pic-password"
-                className="block text-xs font-semibold text-slate-700 mb-1"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
                 Kata Sandi Sementara (Opsional)
               </label>
@@ -655,7 +656,7 @@ export default function TataKelolaPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-slate-700"
                   aria-label={
                     showNewPassword
                       ? "Sembunyikan kata sandi sementara"
@@ -670,7 +671,7 @@ export default function TataKelolaPage() {
                 </button>
               </div>
               {newPassword.length > 0 ? (
-                <div className="mt-1.5 space-y-0.5 text-[11px]">
+                <div className="mt-1.5 space-y-0.5 text-xs">
                   <p
                     className={
                       passwordStrength.minLen
@@ -692,7 +693,7 @@ export default function TataKelolaPage() {
                   </p>
                 </div>
               ) : (
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Jika dikosongkan, akun PIC hanya dapat menetapkan kata sandi
                   melalui tautan aktivasi sekali pakai.
                 </p>
@@ -702,7 +703,7 @@ export default function TataKelolaPage() {
             <button
               type="submit"
               disabled={savingUser}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white py-2.5 px-4 text-xs font-semibold transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white py-3 px-4 text-sm font-semibold transition-colors disabled:opacity-50"
             >
               <UserCheck className="h-4 w-4" />
               <span>
@@ -717,12 +718,12 @@ export default function TataKelolaPage() {
 
           {/* Right: Registered Users Directory */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 space-y-3">
+            <div className="p-6 border-b border-slate-200 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-[#083B70]">
+                <h2 className="text-base font-bold text-[#083B70]">
                   Daftar Akun PIC Terdaftar ({filteredUsers.length})
                 </h2>
-                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <div className="flex flex-wrap gap-2 text-xs">
                   {(
                     [
                       { key: "ALL", label: "Semua" },
@@ -734,10 +735,10 @@ export default function TataKelolaPage() {
                       key={f.key}
                       type="button"
                       onClick={() => setUserStatusFilter(f.key)}
-                      className={`rounded-lg px-2.5 py-1 font-semibold border transition-colors ${
+                      className={`rounded-lg px-3 py-1.5 font-semibold border transition-colors ${
                         userStatusFilter === f.key
                           ? "bg-[#0B4A82] text-white border-[#0B4A82]"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                       }`}
                     >
                       {f.label}
@@ -747,25 +748,25 @@ export default function TataKelolaPage() {
               </div>
 
               <div className="relative">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder="Cari nama PIC, email korporat, atau role divisi..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-1.5 text-xs focus:border-[#0B4A82] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <table className="w-full min-w-[768px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="px-4 py-3">Nama PIC &amp; Email</th>
-                    <th className="px-4 py-3">Role Divisi</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3.5">Nama PIC &amp; Email</th>
+                    <th className="px-4 py-3.5">Role Divisi</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-4 py-3.5 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -773,33 +774,33 @@ export default function TataKelolaPage() {
                     const meta = ROLE_META[u.role];
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3.5">
+                        <td className="px-4 py-4 leading-relaxed">
                           <p className="font-bold text-slate-900">
                             {u.full_name}
                           </p>
-                          <p className="font-mono text-[11px] text-slate-500">
+                          <p className="mt-0.5 font-mono text-xs text-slate-600">
                             {u.email}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="px-4 py-4">
                           <span
-                            className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+                            className={`inline-flex rounded-md border px-2.5 py-1 text-xs font-semibold ${meta.badgeClass}`}
                           >
                             {meta.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5">
+                        <td className="px-4 py-4">
                           <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
                               u.is_active
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-500 border border-slate-200"
+                                : "bg-slate-100 text-slate-700 border border-slate-200"
                             }`}
                           >
                             {u.is_active ? "Aktif" : "Nonaktif (Mutasi)"}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                        <td className="px-4 py-4 text-right whitespace-nowrap space-x-2">
                           {u.is_active && u.id !== user?.id && (
                             <button
                               type="button"
@@ -808,7 +809,7 @@ export default function TataKelolaPage() {
                                 setHandoverTargetId(u.id);
                                 setUserError(null);
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-[#083B70]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 text-xs font-semibold text-[#083B70]"
                             >
                               Serah Terima
                             </button>
@@ -817,7 +818,7 @@ export default function TataKelolaPage() {
                             type="button"
                             disabled={u.id === user?.id}
                             onClick={() => void toggleUserStatus(u.id)}
-                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 disabled:opacity-40"
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
                           >
                             {u.is_active ? "Nonaktifkan" : "Aktifkan"}
                           </button>
@@ -834,73 +835,73 @@ export default function TataKelolaPage() {
 
       {/* TAB 3: REST API Gateway Live Tester (Mockup Page 20) */}
       {activeTab === "gateway" && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {/* Top Credentials Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <KeyRound className="h-4 w-4 text-[#0B4A82]" />
-                <h2 className="text-sm font-bold text-[#083B70]">
+                <h2 className="text-base font-bold text-[#083B70]">
                   Kredensial Integrasi Sistem Eksternal (Read-Only Access)
                 </h2>
-                <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#0B4A82]">
+                <span className="rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-[#0B4A82]">
                   HTTP GET Only (Read-Only)
                 </span>
-                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
                   Isolasi Keuangan &amp; SDM: Terkunci
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
-                Gunakan header <code className="font-mono">X-API-Key</code>{" "}
-                untuk mengambil data induk terstandar (contoh integrasi
-                SIER-09).
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Gunakan header{" "}
+                <code className="font-mono text-xs">X-API-Key</code> untuk
+                mengambil data induk terstandar (contoh integrasi SIER-09).
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
               <div className="relative">
                 <input
                   type={showApiKey ? "text" : "password"}
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   aria-label="X-API-Key"
-                  className="w-56 rounded-xl border border-slate-200 bg-slate-50 pl-3 pr-9 py-2 font-mono text-xs text-slate-800 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
+                  className="w-60 rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-10 py-2.5 font-mono text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowApiKey((p) => !p)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
                 >
                   {showApiKey ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <EyeOff className="h-4 w-4" />
                   ) : (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Eye className="h-4 w-4" />
                   )}
                 </button>
               </div>
               <button
                 type="button"
                 onClick={handleCopyApiKey}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-800"
               >
                 {copiedApiKey ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-4 w-4 text-emerald-600" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-4 w-4" />
                 )}
                 <span>Salin Key</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Endpoint selector */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-[#083B70]">
+                <h3 className="text-base font-bold text-[#083B70]">
                   Pilih Endpoint Uji Coba
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
                   4 endpoint JSON Read-Only terhubung langsung ke PostgreSQL.
                 </p>
               </div>
@@ -933,7 +934,7 @@ export default function TataKelolaPage() {
                   key={ep.key}
                   type="button"
                   onClick={() => handleSelectEndpoint(ep.key)}
-                  className={`w-full text-left rounded-xl border p-3 transition-colors ${
+                  className={`w-full text-left rounded-xl border p-4 transition-colors ${
                     selectedEndpoint === ep.key
                       ? "border-[#0B4A82] bg-blue-50/70"
                       : "border-slate-200 hover:bg-slate-50"
@@ -943,33 +944,35 @@ export default function TataKelolaPage() {
                     <span className="font-mono text-xs font-bold text-[#083B70]">
                       {ep.path}
                     </span>
-                    <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                    <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700">
                       JSON
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">{ep.desc}</p>
+                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                    {ep.desc}
+                  </p>
                 </button>
               ))}
             </div>
 
             {/* Live Request & Response */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Play className="h-4 w-4 text-emerald-600" />
-                  <h3 className="text-sm font-bold text-[#083B70]">
+                  <h3 className="text-base font-bold text-[#083B70]">
                     Respons Server Langsung
                   </h3>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   Keuangan &amp; SDM Diblokir
                 </span>
               </div>
 
-              <div className="grid sm:grid-cols-12 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+              <div className="grid sm:grid-cols-12 gap-3.5 bg-slate-50 border border-slate-200 rounded-xl p-4">
                 <div className="sm:col-span-8">
-                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                  <label className="block text-xs font-bold uppercase text-slate-600 mb-1.5">
                     Parameter Endpoint
                   </label>
                   {selectedEndpoint === "tenants" ? (
@@ -977,7 +980,7 @@ export default function TataKelolaPage() {
                       type="text"
                       disabled
                       value="(Tanpa parameter)"
-                      className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-500"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-600"
                     />
                   ) : selectedEndpoint === "mapping" ? (
                     <input
@@ -985,7 +988,7 @@ export default function TataKelolaPage() {
                       value={endpointParam}
                       onChange={(e) => setEndpointParam(e.target.value)}
                       placeholder="Contoh: T-01 atau CRM-NPS-001"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900"
                     />
                   ) : (
                     <input
@@ -993,7 +996,7 @@ export default function TataKelolaPage() {
                       value={endpointParam}
                       onChange={(e) => setEndpointParam(e.target.value)}
                       placeholder="Contoh: K-01 atau SIER-RKT-A01"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900"
                     />
                   )}
                 </div>
@@ -1003,9 +1006,9 @@ export default function TataKelolaPage() {
                     type="button"
                     disabled={testingGateway}
                     onClick={() => void handleRunGatewayTest()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B4A82] hover:bg-[#083B70] text-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
                   >
-                    <Play className="h-3.5 w-3.5" />
+                    <Play className="h-4 w-4" />
                     <span>
                       {testingGateway
                         ? "Memanggil..."
@@ -1016,7 +1019,7 @@ export default function TataKelolaPage() {
               </div>
 
               <div className="rounded-xl bg-slate-950 text-slate-100 overflow-hidden border border-slate-800">
-                <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
                   <div className="flex items-center gap-2">
                     <span className="text-sky-400 font-bold">GET</span>
                     <span className="text-slate-200">
@@ -1028,7 +1031,7 @@ export default function TataKelolaPage() {
                     {gatewayResult && (
                       <>
                         <span
-                          className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                          className={`rounded px-2.5 py-0.5 text-xs font-bold ${
                             gatewayResult.statusCode === 200
                               ? "bg-emerald-500/20 text-emerald-300"
                               : "bg-red-500/20 text-red-300"
@@ -1036,7 +1039,7 @@ export default function TataKelolaPage() {
                         >
                           HTTP {gatewayResult.statusCode}
                         </span>
-                        <span className="text-slate-400 text-[11px] tabular-nums">
+                        <span className="text-slate-300 text-xs tabular-nums">
                           {gatewayResult.latencyMs}ms
                         </span>
                       </>
@@ -1044,18 +1047,18 @@ export default function TataKelolaPage() {
                     <button
                       type="button"
                       onClick={handleCopyJson}
-                      className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-white/20 px-2 py-1 text-[11px] text-slate-200"
+                      className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs text-slate-200"
                     >
                       {copiedJson ? (
-                        <Check className="h-3 w-3 text-emerald-300" />
+                        <Check className="h-3.5 w-3.5 text-emerald-300" />
                       ) : (
-                        <Copy className="h-3 w-3" />
+                        <Copy className="h-3.5 w-3.5" />
                       )}
                       Salin JSON
                     </button>
                   </div>
                 </div>
-                <pre className="p-4 text-[11.5px] font-mono leading-relaxed overflow-x-auto max-h-[420px] text-emerald-200">
+                <pre className="p-5 text-xs font-mono leading-relaxed overflow-x-auto max-h-[420px] text-emerald-200">
                   {gatewayResult
                     ? JSON.stringify(gatewayResult.payload, null, 2)
                     : JSON.stringify(SAMPLE_SIER09_UTILITY_JSON, null, 2)}
@@ -1071,7 +1074,7 @@ export default function TataKelolaPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleAddRule}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1080,13 +1083,13 @@ export default function TataKelolaPage() {
               <button
                 type="button"
                 onClick={() => setRuleModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Kategori Aturan Baku
               </label>
               <input
@@ -1095,11 +1098,11 @@ export default function TataKelolaPage() {
                 value={ruleCategory}
                 onChange={(e) => setRuleCategory(e.target.value)}
                 placeholder="Contoh: Format Nomor Meter Utilitas"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Target Skema Database
               </label>
               <input
@@ -1107,11 +1110,11 @@ export default function TataKelolaPage() {
                 required
                 value={ruleSchema}
                 onChange={(e) => setRuleSchema(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Parameter / Pola Validasi Baku
               </label>
               <input
@@ -1120,11 +1123,11 @@ export default function TataKelolaPage() {
                 value={ruleValue}
                 onChange={(e) => setRuleValue(e.target.value)}
                 placeholder="Contoh: Regex: ^MTR-(WTR|ELC|IPL)-[0-9]{2}$"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Keterangan Teknis
               </label>
               <textarea
@@ -1132,20 +1135,20 @@ export default function TataKelolaPage() {
                 value={ruleDesc}
                 onChange={(e) => setRuleDesc(e.target.value)}
                 placeholder="Penjelasan singkat aturan standarisasi"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setRuleModalOpen(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-[#0B4A82] text-white px-4 py-2 text-xs font-semibold"
+                className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold"
               >
                 Simpan Aturan
               </button>
@@ -1157,8 +1160,8 @@ export default function TataKelolaPage() {
       {/* Modal Tautan Aktivasi PIC (Mockup Page 9) */}
       {activationResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl p-6 space-y-4">
-            <div className="flex items-start justify-between gap-2">
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                 <h3 className="text-base font-bold text-[#083B70]">
@@ -1170,49 +1173,49 @@ export default function TataKelolaPage() {
               <button
                 type="button"
                 onClick={() => setActivationResult(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5">
               <p className="font-bold text-slate-900">
                 {activationResult.fullName}
               </p>
-              <p className="font-mono text-slate-600">
+              <p className="font-mono text-xs text-slate-700">
                 {activationResult.email}
               </p>
-              <p className="text-[#0B4A82] font-semibold">
+              <p className="text-xs text-[#0B4A82] font-semibold">
                 Role: {ROLE_META[activationResult.role].label}
               </p>
             </div>
 
-            <div className="space-y-1.5 text-xs">
-              <p className="font-semibold text-slate-700">
+            <div className="space-y-2 text-sm">
+              <p className="font-semibold text-slate-800">
                 Tautan Aktivasi &amp; Pembuatan Kata Sandi PIC:
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <input
                   type="text"
                   readOnly
                   value={activationResult.activationUrl}
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-700"
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800"
                 />
                 <button
                   type="button"
                   onClick={handleCopyActivationLink}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#0B4A82] text-white px-3 py-2 text-xs font-semibold shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold shrink-0"
                 >
                   {copiedActivationLink ? (
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="h-4 w-4" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5" />
+                    <Copy className="h-4 w-4" />
                   )}
                   <span>{copiedActivationLink ? "Tersalin" : "Salin"}</span>
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
+              <p className="text-xs text-slate-500 leading-relaxed pt-1">
                 Tautan bertoken ini bersifat <strong>sekali pakai</strong> dan
                 berlaku selama 24 jam hingga{" "}
                 <span className="font-semibold text-slate-700">
@@ -1235,7 +1238,7 @@ export default function TataKelolaPage() {
               <button
                 type="button"
                 onClick={() => setActivationResult(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Tutup
               </button>

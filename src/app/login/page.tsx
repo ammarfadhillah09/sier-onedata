@@ -73,31 +73,31 @@ export default function LoginPage() {
         },
       ]}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#083B70]">
             Masuk ke Portal Kerja
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
             Gunakan kredensial akun PIC divisi yang terdaftar pada database
             SIER-OneData.
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#0B4A82]">
+        <span className="shrink-0 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-[#0B4A82]">
           RBAC + JWT
         </span>
       </div>
 
-      <form onSubmit={handleLogin} className="mt-6 space-y-4">
+      <form onSubmit={handleLogin} className="mt-6 space-y-5">
         <div>
           <label
             htmlFor="login-email"
-            className="block text-xs font-semibold text-slate-700 mb-1.5"
+            className="block text-sm font-semibold text-slate-800 mb-2"
           >
             Email Korporat PIC
           </label>
           <div className="relative">
-            <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Mail className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               id="login-email"
               type="email"
@@ -106,28 +106,28 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="pic.bisnis@sier.id"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
           </div>
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center justify-between mb-2">
             <label
               htmlFor="login-password"
-              className="block text-xs font-semibold text-slate-700"
+              className="block text-sm font-semibold text-slate-800"
             >
               Kata Sandi
             </label>
             <Link
               href="/lupa-kata-sandi"
-              className="text-[11px] font-semibold text-[#0B4A82] hover:underline"
+              className="text-xs font-semibold text-[#0B4A82] hover:underline"
             >
               Lupa kata sandi?
             </Link>
           </div>
           <div className="relative">
-            <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Lock className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               id="login-password"
               type={showPassword ? "text" : "password"}
@@ -136,12 +136,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Masukkan kata sandi"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-10 py-2.5 text-sm text-slate-900 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-11 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-slate-700"
               aria-label={
                 showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
               }
@@ -156,8 +156,8 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 leading-relaxed">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
             <span>{error}</span>
           </div>
         )}
@@ -165,7 +165,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-2.5 px-4 transition-colors shadow-xs disabled:opacity-60"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-3 px-4 transition-colors shadow-xs disabled:opacity-60"
         >
           <span>{submitting ? "Memverifikasi..." : "Masuk ke Sistem"}</span>
           <ArrowRight className="h-4 w-4" />
@@ -177,7 +177,7 @@ export default function LoginPage() {
         <button
           type="button"
           onClick={() => setShowRbacMatrix((prev) => !prev)}
-          className="w-full flex items-center justify-between text-xs font-bold text-[#083B70] hover:text-[#0B4A82]"
+          className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wide text-[#083B70] hover:text-[#0B4A82]"
         >
           <span>Matriks Kewenangan 5 Divisi (RBAC)</span>
           <ChevronDown
@@ -188,25 +188,25 @@ export default function LoginPage() {
         </button>
 
         {showRbacMatrix && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-3.5 space-y-2.5">
             {ALL_ROLES.map((r) => {
               const meta = ROLE_META[r];
               return (
                 <div
                   key={r}
-                  className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2"
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className="text-xs font-bold text-slate-900">
                       {meta.label}
                     </span>
                     <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}
+                      className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
                     >
                       {meta.shortLabel}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
                     {meta.ownership}
                   </p>
                 </div>
@@ -216,7 +216,7 @@ export default function LoginPage() {
         )}
       </div>
 
-      <p className="mt-5 text-center text-[11px] text-slate-500">
+      <p className="mt-6 text-center text-xs text-slate-600">
         Baru menerima undangan PIC?{" "}
         <Link
           href="/aktivasi"

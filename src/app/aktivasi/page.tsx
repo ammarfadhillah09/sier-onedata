@@ -119,28 +119,28 @@ function AktivasiFormInner() {
 
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#083B70]">
             Buat Kata Sandi Baru
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
             Lengkapi aktivasi akun PIC sebelum mengakses portal kerja
             SIER-OneData.
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+        <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
           Aktivasi PIC
         </span>
       </div>
 
       {verifyingToken ? (
-        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-600">
+        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-700">
           Memverifikasi tautan aktivasi akun PIC...
         </div>
       ) : tokenError || !tokenInfo ? (
         <div className="mt-6 space-y-4">
-          <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+          <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
             <div className="space-y-1">
               <p className="font-bold">Tautan Aktivasi Tidak Valid</p>
@@ -152,7 +152,7 @@ function AktivasiFormInner() {
           </div>
           <Link
             href="/login"
-            className="w-full inline-flex items-center justify-center rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-2.5 px-4 transition-colors"
+            className="w-full inline-flex items-center justify-center rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-3 px-4 transition-colors"
           >
             Kembali ke Halaman Masuk
           </Link>
@@ -160,22 +160,22 @@ function AktivasiFormInner() {
       ) : (
         <>
           {/* Invited PIC Summary Card */}
-          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-slate-900">
                 {tokenInfo.full_name}
               </span>
-              <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#0B4A82]">
+              <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-[#0B4A82]">
                 {getRoleLabel(tokenInfo.role)}
               </span>
             </div>
-            <p className="font-mono text-[11px] text-slate-600">
+            <p className="font-mono text-xs text-slate-600">
               {tokenInfo.email}
             </p>
           </div>
 
           {activated ? (
-            <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 space-y-2">
+            <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2">
               <div className="flex items-center gap-2 font-bold">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 <span>Kata Sandi Akun PIC Berhasil Disimpan</span>
@@ -185,9 +185,9 @@ function AktivasiFormInner() {
               </p>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
               {submitError && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>{submitError}</span>
                 </div>
@@ -196,7 +196,7 @@ function AktivasiFormInner() {
               <div>
                 <label
                   htmlFor="new-password"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Kata Sandi Baru
                 </label>
@@ -214,7 +214,7 @@ function AktivasiFormInner() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((p) => !p)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-slate-700"
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -239,7 +239,7 @@ function AktivasiFormInner() {
                     />
                   ))}
                 </div>
-                <div className="mt-2 space-y-1 text-[11px]">
+                <div className="mt-2 space-y-1 text-xs">
                   <p
                     className={
                       checks.minLen
@@ -265,7 +265,7 @@ function AktivasiFormInner() {
               <div>
                 <label
                   htmlFor="confirm-password"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Konfirmasi Kata Sandi Baru
                 </label>
@@ -283,7 +283,7 @@ function AktivasiFormInner() {
                 </div>
                 {confirmPassword.length > 0 && (
                   <p
-                    className={`mt-1.5 text-[11px] font-medium ${
+                    className={`mt-1.5 text-xs font-medium ${
                       checks.matches ? "text-emerald-700" : "text-red-600"
                     }`}
                   >
@@ -294,7 +294,7 @@ function AktivasiFormInner() {
                 )}
               </div>
 
-              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600 cursor-pointer">
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700 leading-relaxed cursor-pointer">
                 <input
                   type="checkbox"
                   checked={consentChecked}
@@ -310,7 +310,7 @@ function AktivasiFormInner() {
               <button
                 type="submit"
                 disabled={!canSubmit}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-2.5 px-4 transition-colors shadow-xs disabled:opacity-45"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white font-semibold text-sm py-3 px-4 transition-colors shadow-xs disabled:opacity-45"
               >
                 <span>
                   {submitting
@@ -324,7 +324,7 @@ function AktivasiFormInner() {
         </>
       )}
 
-      <p className="mt-5 text-center text-[11px] text-slate-500">
+      <p className="mt-6 text-center text-xs text-slate-600">
         Sudah memiliki kata sandi aktif?{" "}
         <Link
           href="/login"
@@ -366,7 +366,7 @@ export default function AktivasiPage() {
     >
       <Suspense
         fallback={
-          <div className="py-12 text-center text-xs text-slate-500">
+          <div className="py-12 text-center text-sm text-slate-600">
             Memuat formulir aktivasi akun PIC...
           </div>
         }
