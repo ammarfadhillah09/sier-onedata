@@ -264,9 +264,9 @@ export default function MasterDataPage() {
 
   const openLocationCreate = () => {
     setFormError(null);
-    setLCode(`K-${String(locations.length + 1).padStart(2, "0")}`);
-    setLZone("Kawasan Industri Rungkut");
-    setLArea("4500");
+    setLCode("");
+    setLZone("");
+    setLArea("");
     setLStatus("VACANT");
     setLTenantId("");
     setLocationModal({ mode: "create" });
@@ -415,7 +415,7 @@ export default function MasterDataPage() {
     activeTab === "tenants"
       ? "Tambah Tenant Baru"
       : activeTab === "locations"
-        ? "Tambah Lokasi / Kavling"
+        ? "Tambah Kavling"
         : "Tambah Data Utilitas";
 
   const previewAutoSierCode = `SIER-TNT-${String(tenants.length + 1).padStart(3, "0")}`;
@@ -849,7 +849,7 @@ export default function MasterDataPage() {
                               title={
                                 allowLocationWrite
                                   ? "Edit Master Lokasi"
-                                  : "Hanya Divisi Aset yang dapat mengubah Master Lokasi"
+                                  : "Hanya Divisi Aset atau Divisi IT yang dapat mengubah Master Lokasi"
                               }
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -1120,7 +1120,7 @@ export default function MasterDataPage() {
         </div>
       )}
 
-      {/* Modal: Create/Edit Location (Divisi Aset Only) */}
+      {/* Modal: Create/Edit Location (Divisi Aset & Divisi IT) */}
       {locationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
@@ -1130,7 +1130,7 @@ export default function MasterDataPage() {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
                 {locationModal.mode === "create"
-                  ? "Tambah Lokasi / Kavling Baku"
+                  ? "Tambah Kavling Baru"
                   : `Edit Kavling ${locationModal.item?.sier_kavling_code}`}
               </h3>
               <button
@@ -1151,7 +1151,7 @@ export default function MasterDataPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Kode Kavling (K-01 s.d. K-12)
+                  Kode Kavling
                 </label>
                 <input
                   type="text"
@@ -1159,7 +1159,8 @@ export default function MasterDataPage() {
                   disabled={locationModal.mode === "edit"}
                   value={lCode}
                   onChange={(e) => setLCode(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono disabled:bg-slate-100"
+                  placeholder="Contoh: SIER-PIER-D06"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono uppercase disabled:bg-slate-100"
                 />
               </div>
               <div>
@@ -1169,9 +1170,11 @@ export default function MasterDataPage() {
                 <input
                   type="number"
                   required
-                  min={100}
+                  min={1}
+                  step="any"
                   value={lArea}
                   onChange={(e) => setLArea(e.target.value)}
+                  placeholder="Contoh: 5000"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
@@ -1179,18 +1182,44 @@ export default function MasterDataPage() {
 
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Zona / Blok Kawasan
+                Blok Kawasan
               </label>
               <input
                 type="text"
                 required
                 value={lZone}
                 onChange={(e) => setLZone(e.target.value)}
+                placeholder="Contoh: PIER Blok D"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  Tenant Penghuni (Opsional)
+                </label>
+                <select
+                  value={lTenantId}
+                  onChange={(e) => {
+                    const nextTenantId = e.target.value;
+                    setLTenantId(nextTenantId);
+                    if (nextTenantId && lStatus === "VACANT") {
+                      setLStatus("OCCUPIED");
+                    } else if (!nextTenantId && lStatus === "OCCUPIED") {
+                      setLStatus("VACANT");
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                >
+                  <option value="">— Kosong / Belum Ada Penghuni —</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.sier_tenant_code} — {t.legal_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Status Okupansi
@@ -1202,26 +1231,9 @@ export default function MasterDataPage() {
                   }
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                 >
-                  <option value="OCCUPIED">OCCUPIED</option>
-                  <option value="RESERVED">RESERVED</option>
                   <option value="VACANT">VACANT</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Tenant Penghuni
-                </label>
-                <select
-                  value={lTenantId}
-                  onChange={(e) => setLTenantId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-                >
-                  <option value="">— Kosong —</option>
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.sier_tenant_code} ({t.legal_name})
-                    </option>
-                  ))}
+                  <option value="RESERVED">RESERVED</option>
+                  <option value="OCCUPIED">OCCUPIED</option>
                 </select>
               </div>
             </div>

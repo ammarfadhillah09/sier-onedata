@@ -111,7 +111,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuth(req, ["ASET"]);
+  const auth = await requireAuth(req, ["ASET", "IT_ADMIN"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   let body: {
