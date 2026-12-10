@@ -1,9 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { requireAuth, writeAuditLog } from "@/lib/auth";
+import { jsonError } from "@/lib/api-response";
+import {
+  generateActivationToken,
+  generateRandomPlaceholderPassword,
+  requireAuth,
+  writeAuditLog,
+} from "@/lib/auth";
+import { validatePasswordPolicy } from "@/lib/password";
 import { toUserDTO } from "@/lib/mappers";
-import type { ApiResponse, UserDTO } from "@/types/api";
+import type {
+  ApiResponse,
+  CreatedUserWithActivationDTO,
+  UserDTO,
+} from "@/types/api";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function PATCH(
   req: NextRequest,
@@ -41,9 +55,15 @@ export async function PATCH(
         const existing = await tx.user.findUnique({ where: { id } });
         if (!existing) return null;
 
+        const nextActive = !existing.is_active;
         const next = await tx.user.update({
           where: { id },
-          data: { is_active: !existing.is_active },
+          data: {
+            is_active: nextActive,
+            ...(!nextActive
+              ? { set_password_token: null, set_password_expires: null }
+              : {}),
+          },
         });
 
         await writeAuditLog(tx, {
@@ -77,35 +97,62 @@ export async function PATCH(
     }
 
     if (body.action === "handover") {
+      if (id === auth.user.id) {
+        return jsonError(
+          "VALIDATION_ERROR",
+          "Tidak dapat melakukan serah terima pada akun Anda sendiri.",
+          400
+        );
+      }
+
       const newEmail = (body.email ?? "").trim().toLowerCase();
       const newFullName = (body.full_name ?? "").trim();
 
       if (!newEmail || !newFullName) {
-        return NextResponse.json<ApiResponse<null>>(
-          {
-            success: false,
-            data: null,
-            error: {
-              code: "VALIDATION_ERROR",
-              message: "Email dan nama lengkap PIC pengganti wajib diisi.",
-            },
-          },
-          { status: 400 }
+        return jsonError(
+          "VALIDATION_ERROR",
+          "Email dan nama lengkap PIC pengganti wajib diisi.",
+          400
         );
       }
 
+      if (!EMAIL_REGEX.test(newEmail)) {
+        return jsonError(
+          "VALIDATION_ERROR",
+          "Format email korporat PIC pengganti tidak valid.",
+          400
+        );
+      }
+
+      const rawPassword = typeof body.password === "string" ? body.password : "";
+      const hasTemporaryPassword = rawPassword.length > 0;
+      if (hasTemporaryPassword) {
+        const policyError = validatePasswordPolicy(rawPassword);
+        if (policyError) {
+          return jsonError("VALIDATION_ERROR", policyError, 400);
+        }
+      }
+
       const passwordHash = await bcrypt.hash(
-        body.password?.trim() || "SierOneData2026!",
+        hasTemporaryPassword
+          ? rawPassword
+          : generateRandomPlaceholderPassword(),
         10
       );
+      const { rawToken, tokenHash, expiresAt } = generateActivationToken();
 
       const handoverResult = await prisma.$transaction(async (tx) => {
         const oldUser = await tx.user.findUnique({ where: { id } });
-        if (!oldUser) return null;
+        if (!oldUser) return { status: "not_found" as const };
+        if (!oldUser.is_active) return { status: "already_inactive" as const };
 
         await tx.user.update({
           where: { id: oldUser.id },
-          data: { is_active: false },
+          data: {
+            is_active: false,
+            set_password_token: null,
+            set_password_expires: null,
+          },
         });
 
         const newUser = await tx.user.create({
@@ -114,6 +161,8 @@ export async function PATCH(
             full_name: newFullName,
             role: oldUser.role,
             password_hash: passwordHash,
+            set_password_token: tokenHash,
+            set_password_expires: expiresAt,
             is_active: true,
           },
         });
@@ -135,29 +184,33 @@ export async function PATCH(
             nama_pic_baru: newUser.full_name,
             role: newUser.role,
             is_active: true,
+            has_temporary_password: hasTemporaryPassword,
+            activation_expires_at: expiresAt.toISOString(),
           },
         });
 
-        return newUser;
+        return { status: "ok" as const, user: newUser };
       });
 
-      if (!handoverResult) {
-        return NextResponse.json<ApiResponse<null>>(
-          {
-            success: false,
-            data: null,
-            error: {
-              code: "NOT_FOUND",
-              message: "Akun PIC lama tidak ditemukan.",
-            },
-          },
-          { status: 404 }
+      if (handoverResult.status === "not_found") {
+        return jsonError("NOT_FOUND", "Akun PIC lama tidak ditemukan.", 404);
+      }
+
+      if (handoverResult.status === "already_inactive") {
+        return jsonError(
+          "VALIDATION_ERROR",
+          "Akun PIC lama sudah berstatus nonaktif.",
+          400
         );
       }
 
-      return NextResponse.json<ApiResponse<UserDTO>>({
+      return NextResponse.json<ApiResponse<CreatedUserWithActivationDTO>>({
         success: true,
-        data: toUserDTO(handoverResult),
+        data: {
+          ...toUserDTO(handoverResult.user),
+          activation_token: rawToken,
+          activation_expires_at: expiresAt.toISOString(),
+        },
         error: null,
       });
     }
@@ -171,19 +224,23 @@ export async function PATCH(
       { status: 400 }
     );
   } catch (err) {
-    return NextResponse.json<ApiResponse<null>>(
-      {
-        success: false,
-        data: null,
-        error: {
-          code: "USER_UPDATE_FAILED",
-          message:
-            err instanceof Error
-              ? err.message
-              : "Gagal memproses pembaruan akun PIC.",
-        },
-      },
-      { status: 400 }
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      return jsonError(
+        "EMAIL_ALREADY_EXISTS",
+        "Email korporat tersebut sudah terdaftar pada akun PIC lain.",
+        409
+      );
+    }
+
+    return jsonError(
+      "USER_UPDATE_FAILED",
+      err instanceof Error
+        ? err.message
+        : "Gagal memproses pembaruan akun PIC.",
+      400
     );
   }
 }

@@ -400,9 +400,9 @@ export default function ValidationGatePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Table */}
-            <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <FileSpreadsheet className="h-4 w-4 text-[#0B4A82]" />
@@ -417,7 +417,7 @@ export default function ValidationGatePage() {
               </div>
 
               <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[768px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10">
                     <tr>
                       <th className="px-4 py-3.5">Baris</th>
@@ -516,7 +516,7 @@ export default function ValidationGatePage() {
             </div>
 
             {/* Right Inspector Panel (Fixes Row #02!) */}
-            <div className="xl:col-span-5 space-y-5">
+            <div className="lg:col-span-5 space-y-5">
               {activeRow && (
                 <>
                   {/* Card 1: Name Normalization Card */}
@@ -554,7 +554,7 @@ export default function ValidationGatePage() {
                       .
                     </p>
 
-                    <div className="grid grid-cols-2 gap-3.5 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
                       <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1.5">
                         <p className="text-xs text-slate-600 uppercase font-semibold">
                           Input Asli Excel
@@ -794,7 +794,7 @@ export default function ValidationGatePage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[768px] text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3.5">ID Gate</th>
@@ -890,7 +890,7 @@ export default function ValidationGatePage() {
       {/* Modal Unggah File Baru (.xlsx) - Mockup Page 13 */}
       {uploadModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#083B70]">

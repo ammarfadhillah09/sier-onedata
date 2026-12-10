@@ -281,7 +281,7 @@ export default function AuditLogsPage() {
       {/* Audit Log Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full min-w-[768px] text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3.5">Waktu (WIB)</th>
@@ -390,7 +390,7 @@ export default function AuditLogsPage() {
       {/* JSON Diff Modal */}
       {selectedLog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="bg-[#083B70] text-white px-6 py-5 flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2.5">

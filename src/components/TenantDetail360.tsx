@@ -205,7 +205,7 @@ export function TenantDetail360({
         </div>
 
         {/* 5 Underline Sub-Tabs */}
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+        <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-t border-slate-100 pt-3 [&>button]:shrink-0">
           {(
             [
               { key: "summary", label: "Ringkasan Terpadu (360°)" },
@@ -725,7 +725,7 @@ export function TenantDetail360({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[768px] text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3.5">Waktu (WIB)</th>

@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "crypto";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { Prisma } from "@prisma/client";
@@ -7,6 +7,33 @@ import { generateAuditHmac } from "@/lib/audit";
 import type { ApiResponse, Role, UserDTO } from "@/types/api";
 
 export const SESSION_COOKIE_NAME = "sier_session";
+export const ACTIVATION_TOKEN_TTL_HOURS = 24;
+
+/**
+ * Hashes a raw activation token with SHA-256 before storing or querying in PostgreSQL.
+ */
+export function hashActivationToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken).digest("hex");
+}
+
+/**
+ * Generates a single-use activation token pair and expiration timestamp.
+ */
+export function generateActivationToken(
+  ttlHours = ACTIVATION_TOKEN_TTL_HOURS
+): { rawToken: string; tokenHash: string; expiresAt: Date } {
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = hashActivationToken(rawToken);
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
+  return { rawToken, tokenHash, expiresAt };
+}
+
+/**
+ * Generates a high-entropy unguessable placeholder password when no temporary password is provided.
+ */
+export function generateRandomPlaceholderPassword(): string {
+  return randomBytes(32).toString("hex");
+}
 
 export interface SessionJwtPayload {
   sub: string;

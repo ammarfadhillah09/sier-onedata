@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -79,19 +79,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { dashboardStats, stagingRows, loading, refreshAll } = useData();
   const { customTrail } = useBreadcrumb();
 
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useLayoutEffect(() => {
-    return () => {
-      setMobileOpen(false);
-    };
-  }, []);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     if (isReady && !user) {
       router.replace("/login");
     }
   }, [isReady, user, router]);
+
+  // Close drawer with Escape key
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   if (!isReady || !user) {
     return (
@@ -128,12 +132,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white border-r border-slate-200 text-slate-700">
+    <div className="flex h-full flex-col bg-white text-slate-700">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-5 h-16 border-b border-slate-200">
+      <div className="flex items-center justify-between gap-2 px-4 h-16 border-b border-slate-200 shrink-0">
         <Link
           href={roleMeta.defaultRoute}
-          onClick={() => setMobileOpen(false)}
+          onClick={() => setDrawerOpen(false)}
           className="flex items-center gap-3 min-w-0"
         >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B4A82] text-white shadow-xs">
@@ -144,23 +148,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               SIER-OneData
             </p>
             <p className="text-xs text-slate-600 truncate">
-              Single Source of Truth PT SIER
+              Single Source of Truth
             </p>
           </div>
         </Link>
         <button
           type="button"
-          onClick={() => setMobileOpen(false)}
-          className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-          aria-label="Tutup menu"
+          onClick={() => setDrawerOpen(false)}
+          className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Tutup menu navigasi"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-1.5">
-        <p className="px-3.5 pb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-1.5">
+        <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Menu Utama
         </p>
         {NAV_ITEMS.map((item) => {
@@ -175,8 +179,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={`group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+              onClick={() => setDrawerOpen(false)}
+              className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 active
                   ? "bg-[#0B4A82] text-white shadow-xs"
                   : restricted
@@ -184,7 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     : "text-slate-700 hover:bg-slate-100 hover:text-[#083B70]"
               }`}
             >
-              <span className="flex items-center gap-3 truncate">
+              <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
                     active
@@ -219,7 +223,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
 
         {/* Isolation Notice */}
-        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
             <div>
@@ -228,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </p>
               <p className="text-xs leading-relaxed text-slate-600 mt-1">
                 Hanya data operasional Tenant, Kavling, dan Utilitas yang
-                diproses sesuai kebijakan PT SIER.
+                diproses.
               </p>
             </div>
           </div>
@@ -236,8 +240,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* Active PIC Info + Logout */}
-      <div className="border-t border-slate-200 p-4 bg-slate-50/70">
-        <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-2xs">
+      <div className="border-t border-slate-200 p-3 bg-slate-50/70 shrink-0">
+        <div className="rounded-xl bg-white border border-slate-200 p-3.5 shadow-2xs">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B4A82] text-xs font-bold text-white">
               {initials}
@@ -251,14 +255,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
             <span
-              className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-semibold ${roleMeta.badgeClass}`}
+              className={`inline-flex items-center rounded-md border px-2 py-1 text-xs font-semibold ${roleMeta.badgeClass}`}
             >
               {roleMeta.label}
             </span>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
               title="Keluar dari sesi SIER-OneData"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -271,90 +275,137 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7FA]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-72 shrink-0 sticky top-0 h-screen">
+    <div className="min-h-screen bg-[#F4F7FA]">
+      {/* Desktop fixed sidebar (240px) */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 z-40 w-60 border-r border-slate-200">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-xl">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+      {/* Mobile / Tablet slide-over drawer + backdrop */}
+      <div
+        className={`fixed inset-0 z-50 lg:hidden ${
+          drawerOpen ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+        aria-hidden={!drawerOpen}
+      >
+        <div
+          onClick={() => setDrawerOpen(false)}
+          className={`absolute inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-200 ${
+            drawerOpen ? "opacity-100" : "opacity-0"
+          }`}
+        />
+        <aside
+          className={`absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-slate-200 shadow-2xl transition-transform duration-200 ease-out ${
+            drawerOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          {sidebarContent}
+        </aside>
+      </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-5 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
-              aria-label="Buka menu navigasi"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-2 text-sm text-slate-600 min-w-0 overflow-hidden"
-            >
-              {trail.map((segment, index) => {
-                const isLast = index === trail.length - 1;
-                return (
-                  <React.Fragment key={`${segment}-${index}`}>
-                    {index > 0 && (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                    )}
-                    <span
-                      className={`truncate ${
-                        isLast
-                          ? "font-semibold text-[#083B70]"
-                          : "font-medium text-slate-600"
-                      }`}
-                    >
-                      {segment}
-                    </span>
-                  </React.Fragment>
-                );
-              })}
-            </nav>
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-60">
+        {/* Top bar: compact on mobile/tablet, wraps safely */}
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="lg:hidden shrink-0 rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50"
+                aria-label="Buka menu navigasi"
+                aria-expanded={drawerOpen}
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <Link
+                href={roleMeta.defaultRoute}
+                className="lg:hidden flex items-center gap-2 text-sm font-bold text-[#083B70]"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0B4A82] text-white">
+                  <Building2 className="h-4 w-4" />
+                </span>
+                <span className="hidden min-[420px]:inline">SIER-OneData</span>
+              </Link>
+              <nav
+                aria-label="Breadcrumb"
+                className="hidden md:flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 min-w-0"
+              >
+                {trail.map((segment, index) => {
+                  const isLast = index === trail.length - 1;
+                  return (
+                    <React.Fragment key={`${segment}-${index}`}>
+                      {index > 0 && (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                      )}
+                      <span
+                        className={
+                          isLast
+                            ? "font-semibold text-[#083B70]"
+                            : "font-medium text-slate-600"
+                        }
+                      >
+                        {segment}
+                      </span>
+                    </React.Fragment>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`hidden sm:inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${roleMeta.badgeClass}`}
+              >
+                {roleMeta.label}
+              </span>
+              <span className="hidden xl:inline-flex items-center gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-xs font-medium">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                PostgreSQL Connected
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshAll()}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors disabled:opacity-50"
+                title="Muat ulang data dari database"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                />
+                <span className="hidden sm:inline">Muat Ulang</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span
-              className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${roleMeta.badgeClass}`}
-            >
-              {roleMeta.label}
-            </span>
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-xs font-medium">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              PostgreSQL Connected
-            </span>
-            <button
-              type="button"
-              onClick={() => void refreshAll()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors disabled:opacity-50"
-              title="Muat ulang data dari database"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-              />
-              <span className="hidden sm:inline">Muat Ulang</span>
-            </button>
-          </div>
+          {/* Breadcrumb on phones: its own wrapped row */}
+          <nav
+            aria-label="Breadcrumb"
+            className="md:hidden mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-600"
+          >
+            {trail.map((segment, index) => {
+              const isLast = index === trail.length - 1;
+              return (
+                <React.Fragment key={`m-${segment}-${index}`}>
+                  {index > 0 && (
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  )}
+                  <span
+                    className={
+                      isLast
+                        ? "font-semibold text-[#083B70]"
+                        : "font-medium text-slate-600"
+                    }
+                  >
+                    {segment}
+                  </span>
+                </React.Fragment>
+              );
+            })}
+          </nav>
         </header>
 
-        <main className="flex-1 p-6 sm:p-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>

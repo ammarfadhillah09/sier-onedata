@@ -23,9 +23,9 @@ export function AuthSplitLayout({
   children,
 }: AuthSplitLayoutProps) {
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-[#F4F7FA]">
-      {/* Left Brand Panel (Clean PT SIER Corporate Navy Blueprint) */}
-      <section className="lg:col-span-6 xl:col-span-7 bg-gradient-to-br from-[#06284F] via-[#083B70] to-[#0B4A82] text-white p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F4F7FA]">
+      {/* Left Brand Panel: desktop only (lg+) */}
+      <section className="hidden lg:flex lg:col-span-6 xl:col-span-7 bg-gradient-to-br from-[#06284F] via-[#083B70] to-[#0B4A82] text-white p-12 xl:p-14 flex-col justify-between relative overflow-hidden">
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
@@ -68,19 +68,19 @@ export function AuthSplitLayout({
             <p className="text-xs font-semibold uppercase tracking-widest text-sky-200">
               {eyebrow}
             </p>
-            <h1 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight leading-snug text-white">
+            <h1 className="mt-3 text-3xl xl:text-4xl font-bold tracking-tight leading-snug text-white">
               {headline}
             </h1>
-            <p className="mt-4 text-sm sm:text-base text-sky-100/90 leading-relaxed">
+            <p className="mt-4 text-base text-sky-100/90 leading-relaxed">
               {subtitle}
             </p>
           </div>
 
-          <div className="mt-8 grid sm:grid-cols-3 gap-4 max-w-2xl">
+          <div className="mt-8 grid grid-cols-1 xl:grid-cols-3 gap-4 max-w-2xl">
             {pills.map((pill) => (
               <div
                 key={pill.title}
-                className="rounded-xl bg-white/10 border border-white/15 p-4 sm:p-5"
+                className="rounded-xl bg-white/10 border border-white/15 p-4 xl:p-5"
               >
                 <div className="text-sky-200">{pill.icon}</div>
                 <p className="mt-3 text-sm font-semibold text-white">
@@ -107,11 +107,27 @@ export function AuthSplitLayout({
         </div>
       </section>
 
-      {/* Right Authentication Card Container */}
-      <section className="lg:col-span-6 xl:col-span-5 flex items-center justify-center p-6 sm:p-10 lg:p-12">
-        <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xs p-7 sm:p-8">
+      {/* Form column: always visible. On <lg it shows a compact brand header */}
+      <section className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-start sm:justify-center gap-5 px-4 py-6 sm:p-10 lg:p-12">
+        <div className="lg:hidden w-full max-w-lg flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#083B70] to-[#0B4A82] px-4 py-3 text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#083B70]">
+            <Building2 className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold tracking-tight">SIER-OneData</p>
+            <p className="text-xs text-sky-100/90 truncate">
+              Single Source of Truth Data Induk PT SIER
+            </p>
+          </div>
+        </div>
+
+        <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-8">
           {children}
         </div>
+
+        <p className="lg:hidden w-full max-w-lg text-center text-xs text-slate-600 leading-relaxed">
+          &copy; 2026 PT Surabaya Industrial Estate Rungkut (Persero)
+        </p>
       </section>
     </div>
   );

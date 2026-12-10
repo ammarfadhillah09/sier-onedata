@@ -457,7 +457,7 @@ export default function MasterDataPage() {
             </div>
 
             {/* 3 Master Data Underline Tabs */}
-            <div className="flex flex-wrap gap-2 border-b border-slate-200">
+            <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 [&>button]:shrink-0">
               <button
                 type="button"
                 onClick={() => handleSwitchTab("tenants")}
@@ -572,7 +572,7 @@ export default function MasterDataPage() {
           {activeTab === "tenants" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[768px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">ID Induk Tunggal</th>
@@ -752,7 +752,7 @@ export default function MasterDataPage() {
           {activeTab === "locations" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[768px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">Kode Kavling Baku</th>
@@ -849,7 +849,7 @@ export default function MasterDataPage() {
           {activeTab === "utilities" && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[768px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3.5">Nomor Meter</th>
@@ -962,7 +962,7 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveTenant}
-            className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl"
           >
             <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
@@ -1021,7 +1021,7 @@ export default function MasterDataPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     NIB / NPWP Perusahaan
@@ -1105,7 +1105,7 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveLocation}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-5"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1128,7 +1128,7 @@ export default function MasterDataPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Kode Kavling (K-01 s.d. K-12)
@@ -1170,7 +1170,7 @@ export default function MasterDataPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Status Okupansi
@@ -1231,7 +1231,7 @@ export default function MasterDataPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleSaveUtility}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-5"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1255,7 +1255,7 @@ export default function MasterDataPage() {
             )}
 
             {utilityModal.mode === "create" && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     Tenant Induk
@@ -1291,7 +1291,7 @@ export default function MasterDataPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Jenis Layanan
@@ -1320,7 +1320,7 @@ export default function MasterDataPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Pemakaian Bulanan

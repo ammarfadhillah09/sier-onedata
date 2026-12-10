@@ -211,7 +211,7 @@ export default function DashboardPage() {
       )}
 
       {/* 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
@@ -530,7 +530,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[768px] text-left text-sm">
               <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-5 py-3.5">ID Induk</th>
@@ -582,7 +582,7 @@ export default function DashboardPage() {
       {/* Modal Pratinjau Rekap Laporan Konsolidasi (Mockup Page 10) */}
       {reportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#083B70]">
@@ -606,7 +606,7 @@ export default function DashboardPage() {
                 <p className="font-semibold text-slate-800 mb-2.5">
                   Format Berkas Ekspor
                 </p>
-                <div className="grid grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     type="button"
                     onClick={() => setReportFormat("pdf")}

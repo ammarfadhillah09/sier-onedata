@@ -180,3 +180,26 @@ export interface CreateUserRequest {
   password?: string;
   is_active?: boolean;
 }
+
+export interface CreatedUserWithActivationDTO extends UserDTO {
+  activation_token: string;
+  activation_expires_at: string;
+}
+
+export interface ActivationTokenInfoDTO {
+  email: string;
+  full_name: string;
+  role: Role;
+  expires_at: string;
+}
+
+export interface ActivateAccountRequest {
+  token: string;
+  password: string;
+}
+
+export interface ActivatedAccountDTO {
+  email: string;
+  full_name: string;
+  role: Role;
+}

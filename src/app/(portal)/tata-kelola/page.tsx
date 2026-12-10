@@ -26,6 +26,10 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { testGatewayEndpoint } from "@/lib/dataService";
+import {
+  evaluatePasswordStrength,
+  validatePasswordPolicy,
+} from "@/lib/password";
 import { ALL_ROLES, ROLE_META, canAccessGovernance } from "@/lib/rbac";
 import type { Role } from "@/types/api";
 import type { GatewayPreviewResponse } from "@/types/frontend";
@@ -75,7 +79,8 @@ export default function TataKelolaPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState<Role>("BISNIS");
-  const [newPassword, setNewPassword] = useState("SierOneData2026!");
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [handoverMode, setHandoverMode] = useState(false);
   const [handoverTargetId, setHandoverTargetId] = useState("");
   const [userError, setUserError] = useState<string | null>(null);
@@ -90,9 +95,16 @@ export default function TataKelolaPage() {
     email: string;
     role: Role;
     activationUrl: string;
+    activationExpiresAt: string;
+    hasTemporaryPassword: boolean;
     isHandover: boolean;
   } | null>(null);
   const [copiedActivationLink, setCopiedActivationLink] = useState(false);
+
+  const passwordStrength = useMemo(
+    () => evaluatePasswordStrength(newPassword),
+    [newPassword]
+  );
 
   // Live REST API Gateway tester (Mockup Page 20)
   const [selectedEndpoint, setSelectedEndpoint] =
@@ -219,6 +231,16 @@ export default function TataKelolaPage() {
   const handleSubmitPicForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserError(null);
+
+    const hasTemporaryPassword = newPassword.length > 0;
+    if (hasTemporaryPassword) {
+      const policyError = validatePasswordPolicy(newPassword);
+      if (policyError) {
+        setUserError(policyError);
+        return;
+      }
+    }
+
     setSavingUser(true);
 
     try {
@@ -231,22 +253,21 @@ export default function TataKelolaPage() {
           setUserError("Pilih akun PIC lama yang akan digantikan.");
           return;
         }
-        const replaced = users.find((u) => u.id === targetId);
-        await performPicHandover(targetId, {
+        const created = await performPicHandover(targetId, {
           email: newEmail,
           full_name: newName,
-          password: newPassword,
+          ...(hasTemporaryPassword ? { password: newPassword } : {}),
         });
-        const activationUrl = `${origin}/aktivasi?email=${encodeURIComponent(
-          newEmail
-        )}&name=${encodeURIComponent(newName)}&role=${encodeURIComponent(
-          replaced?.role ?? newRole
+        const activationUrl = `${origin}/aktivasi?token=${encodeURIComponent(
+          created.activation_token
         )}`;
         setActivationResult({
-          fullName: newName,
-          email: newEmail,
-          role: replaced?.role ?? newRole,
+          fullName: created.full_name,
+          email: created.email,
+          role: created.role,
           activationUrl,
+          activationExpiresAt: created.activation_expires_at,
+          hasTemporaryPassword,
           isHandover: true,
         });
       } else {
@@ -254,24 +275,26 @@ export default function TataKelolaPage() {
           email: newEmail,
           full_name: newName,
           role: newRole,
-          password: newPassword,
+          ...(hasTemporaryPassword ? { password: newPassword } : {}),
         });
-        const activationUrl = `${origin}/aktivasi?email=${encodeURIComponent(
-          created.email
-        )}&name=${encodeURIComponent(created.full_name)}&role=${encodeURIComponent(
-          created.role
+        const activationUrl = `${origin}/aktivasi?token=${encodeURIComponent(
+          created.activation_token
         )}`;
         setActivationResult({
           fullName: created.full_name,
           email: created.email,
           role: created.role,
           activationUrl,
+          activationExpiresAt: created.activation_expires_at,
+          hasTemporaryPassword,
           isHandover: false,
         });
       }
 
       setNewEmail("");
       setNewName("");
+      setNewPassword("");
+      setShowNewPassword(false);
     } catch (err) {
       setUserError(
         err instanceof Error ? err.message : "Gagal memproses akun PIC."
@@ -313,7 +336,7 @@ export default function TataKelolaPage() {
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+        <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-t border-slate-100 pt-2 [&>button]:shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("kamus")}
@@ -382,7 +405,7 @@ export default function TataKelolaPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[768px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="px-5 py-3.5">Aturan &amp; Target Skema</th>
@@ -615,16 +638,66 @@ export default function TataKelolaPage() {
             )}
 
             <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Kata Sandi Sementara
+              <label
+                htmlFor="admin-pic-password"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
+              >
+                Kata Sandi Sementara (Opsional)
               </label>
-              <input
-                type="password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900"
-              />
+              <div className="relative">
+                <input
+                  id="admin-pic-password"
+                  type={showNewPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Kosongkan agar PIC buat sandi lewat tautan aktivasi"
+                  className="w-full rounded-xl border border-slate-200 px-3 pr-10 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-slate-700"
+                  aria-label={
+                    showNewPassword
+                      ? "Sembunyikan kata sandi sementara"
+                      : "Tampilkan kata sandi sementara"
+                  }
+                >
+                  {showNewPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              {newPassword.length > 0 ? (
+                <div className="mt-1.5 space-y-0.5 text-xs">
+                  <p
+                    className={
+                      passwordStrength.minLen
+                        ? "text-emerald-700 font-medium"
+                        : "text-amber-700"
+                    }
+                  >
+                    {passwordStrength.minLen ? "✓" : "•"} Minimal 10 karakter
+                  </p>
+                  <p
+                    className={
+                      passwordStrength.complex
+                        ? "text-emerald-700 font-medium"
+                        : "text-amber-700"
+                    }
+                  >
+                    {passwordStrength.complex ? "✓" : "•"} Kombinasi huruf
+                    besar, angka &amp; simbol
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">
+                  Jika dikosongkan, akun PIC hanya dapat menetapkan kata sandi
+                  melalui tautan aktivasi sekali pakai.
+                </p>
+              )}
             </div>
 
             <button
@@ -687,7 +760,7 @@ export default function TataKelolaPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[768px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3.5">Nama PIC &amp; Email</th>
@@ -1001,7 +1074,7 @@ export default function TataKelolaPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
             onSubmit={handleAddRule}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full shadow-xl p-6 space-y-5"
+            className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
@@ -1087,7 +1160,7 @@ export default function TataKelolaPage() {
       {/* Modal Tautan Aktivasi PIC (Mockup Page 9) */}
       {activationResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full shadow-xl p-6 space-y-5">
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
@@ -1142,6 +1215,23 @@ export default function TataKelolaPage() {
                   <span>{copiedActivationLink ? "Tersalin" : "Salin"}</span>
                 </button>
               </div>
+              <p className="text-xs text-slate-500 leading-relaxed pt-1">
+                Tautan bertoken ini bersifat <strong>sekali pakai</strong> dan
+                berlaku selama 24 jam hingga{" "}
+                <span className="font-semibold text-slate-700">
+                  {new Date(activationResult.activationExpiresAt).toLocaleString(
+                    "id-ID",
+                    {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }
+                  )}
+                </span>
+                .{" "}
+                {activationResult.hasTemporaryPassword
+                  ? "Kata sandi sementara telah ditetapkan, dan PIC tetap disarankan membuat kata sandi pribadi lewat tautan ini."
+                  : "PIC wajib membuka tautan ini untuk menetapkan kata sandi pribadi sebelum masuk ke portal."}
+              </p>
             </div>
 
             <div className="flex justify-end pt-1">
