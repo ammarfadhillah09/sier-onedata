@@ -24,6 +24,7 @@ import type {
 
 async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    cache: "no-store",
     ...options,
     credentials: "include",
     headers: {

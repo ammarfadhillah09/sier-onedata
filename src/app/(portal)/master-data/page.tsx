@@ -47,6 +47,7 @@ export default function MasterDataPage() {
     utilities,
     auditLogs,
     dashboardStats,
+    refreshAll,
     addTenant,
     editTenant,
     addLocation,
@@ -320,22 +321,42 @@ export default function MasterDataPage() {
     }
   };
 
-  // Tenant aktif dari state/API; kavling otomatis mengikuti alokasi tenant
-  const activeTenants = tenants.filter((t) => t.status === "ACTIVE");
-  const locationsOfTenant = (tenantId: string) =>
-    locations.filter((l) => l.tenant_id === tenantId);
+  // Semua tenant dari state/API PostgreSQL (tanpa filter); kavling otomatis mengikuti alokasi tenant
+  const locationsOfTenant = (tenantId: string): LocationDTO[] => {
+    if (!tenantId) return [];
+    const seen = new Set<string>();
+    const combined: LocationDTO[] = [];
+    for (const loc of locations) {
+      if (loc.tenant_id === tenantId && !seen.has(loc.id)) {
+        seen.add(loc.id);
+        combined.push(loc);
+      }
+    }
+    const tenantRecord = tenants.find((t) => t.id === tenantId);
+    for (const embeddedLoc of tenantRecord?.locations ?? []) {
+      if (!seen.has(embeddedLoc.id)) {
+        seen.add(embeddedLoc.id);
+        combined.push(embeddedLoc);
+      }
+    }
+    return combined;
+  };
+
+  const effectiveUTenantId = uTenantId || tenants[0]?.id || "";
+  const utilityTenantLocations = locationsOfTenant(effectiveUTenantId);
+  const utilityHasAllocatedLocation = utilityTenantLocations.length > 0;
+  const effectiveULocationId =
+    uLocationId ||
+    (utilityHasAllocatedLocation ? utilityTenantLocations[0].id : "");
 
   const handleUtilityTenantChange = (tenantId: string) => {
     setUTenantId(tenantId);
     setULocationId(locationsOfTenant(tenantId)[0]?.id ?? "");
   };
 
-  const utilityTenantLocations = locationsOfTenant(uTenantId);
-  const utilityHasAllocatedLocation = utilityTenantLocations.length > 0;
-
   const openUtilityCreate = () => {
     setFormError(null);
-    const firstTenantId = activeTenants[0]?.id ?? "";
+    const firstTenantId = tenants[0]?.id ?? "";
     setUTenantId(firstTenantId);
     setULocationId(locationsOfTenant(firstTenantId)[0]?.id ?? "");
     setUType("WATER");
@@ -343,6 +364,7 @@ export default function MasterDataPage() {
     setUUsage("1200");
     setUPeriod("2026-11");
     setUtilityModal({ mode: "create" });
+    void refreshAll();
   };
 
   const openUtilityEdit = (u: UtilityRecordDTO) => {
@@ -360,9 +382,12 @@ export default function MasterDataPage() {
     e.preventDefault();
     if (!user) return;
     setFormError(null);
-    if (utilityModal?.mode === "create" && (!uTenantId || !uLocationId)) {
+    if (
+      utilityModal?.mode === "create" &&
+      (!effectiveUTenantId || !effectiveULocationId)
+    ) {
       setFormError(
-        "Pilih tenant aktif dan kavling baku terlebih dahulu sebelum menyimpan data utilitas."
+        "Pilih tenant dan kavling baku terlebih dahulu sebelum menyimpan data utilitas."
       );
       return;
     }
@@ -370,8 +395,8 @@ export default function MasterDataPage() {
     try {
       if (utilityModal?.mode === "create") {
         await addUtility({
-          tenant_id: uTenantId,
-          location_id: uLocationId,
+          tenant_id: effectiveUTenantId,
+          location_id: effectiveULocationId,
           utility_type: uType,
           meter_number: uMeter,
           monthly_usage: Number(uUsage),
@@ -1293,22 +1318,23 @@ export default function MasterDataPage() {
                     Tenant Induk
                   </label>
                   <select
-                    value={uTenantId}
+                    value={effectiveUTenantId}
                     onChange={(e) => handleUtilityTenantChange(e.target.value)}
                     required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {activeTenants.length === 0 && (
-                      <option value="">Belum ada tenant aktif</option>
+                    {tenants.length === 0 && (
+                      <option value="">Belum ada tenant terdaftar</option>
                     )}
-                    {activeTenants.map((t) => (
+                    {tenants.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.sier_tenant_code} — {t.legal_name}
+                        {t.status !== "ACTIVE" ? " (Non-Aktif)" : ""}
                       </option>
                     ))}
                   </select>
                   <p className="mt-1.5 text-xs text-slate-600">
-                    {activeTenants.length} tenant aktif dari database
+                    {tenants.length} tenant terdaftar di database
                   </p>
                 </div>
                 <div>
@@ -1316,7 +1342,7 @@ export default function MasterDataPage() {
                     Kavling Baku
                   </label>
                   <select
-                    value={uLocationId}
+                    value={effectiveULocationId}
                     onChange={(e) => setULocationId(e.target.value)}
                     required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
@@ -1341,7 +1367,9 @@ export default function MasterDataPage() {
                     }`}
                   >
                     {utilityHasAllocatedLocation
-                      ? "Terisi otomatis dari kavling yang dialokasikan untuk tenant ini."
+                      ? `Terisi otomatis dari alokasi tenant: ${utilityTenantLocations
+                          .map((l) => `${l.sier_kavling_code} (${l.zone_block})`)
+                          .join(", ")}`
                       : "Tenant ini belum memiliki kavling teralokasi; pilih kavling secara manual."}
                   </p>
                 </div>
