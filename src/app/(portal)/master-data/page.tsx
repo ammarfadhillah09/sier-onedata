@@ -320,10 +320,24 @@ export default function MasterDataPage() {
     }
   };
 
+  // Tenant aktif dari state/API; kavling otomatis mengikuti alokasi tenant
+  const activeTenants = tenants.filter((t) => t.status === "ACTIVE");
+  const locationsOfTenant = (tenantId: string) =>
+    locations.filter((l) => l.tenant_id === tenantId);
+
+  const handleUtilityTenantChange = (tenantId: string) => {
+    setUTenantId(tenantId);
+    setULocationId(locationsOfTenant(tenantId)[0]?.id ?? "");
+  };
+
+  const utilityTenantLocations = locationsOfTenant(uTenantId);
+  const utilityHasAllocatedLocation = utilityTenantLocations.length > 0;
+
   const openUtilityCreate = () => {
     setFormError(null);
-    setUTenantId(tenants[0]?.id ?? "");
-    setULocationId(locations[0]?.id ?? "");
+    const firstTenantId = activeTenants[0]?.id ?? "";
+    setUTenantId(firstTenantId);
+    setULocationId(locationsOfTenant(firstTenantId)[0]?.id ?? "");
     setUType("WATER");
     setUMeter(`MTR-WTR-${String(utilities.length + 1).padStart(2, "0")}`);
     setUUsage("1200");
@@ -346,6 +360,12 @@ export default function MasterDataPage() {
     e.preventDefault();
     if (!user) return;
     setFormError(null);
+    if (utilityModal?.mode === "create" && (!uTenantId || !uLocationId)) {
+      setFormError(
+        "Pilih tenant aktif dan kavling baku terlebih dahulu sebelum menyimpan data utilitas."
+      );
+      return;
+    }
     setSaving(true);
     try {
       if (utilityModal?.mode === "create") {
@@ -1262,15 +1282,22 @@ export default function MasterDataPage() {
                   </label>
                   <select
                     value={uTenantId}
-                    onChange={(e) => setUTenantId(e.target.value)}
+                    onChange={(e) => handleUtilityTenantChange(e.target.value)}
+                    required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {tenants.map((t) => (
+                    {activeTenants.length === 0 && (
+                      <option value="">Belum ada tenant aktif</option>
+                    )}
+                    {activeTenants.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.sier_tenant_code} — {t.legal_name}
                       </option>
                     ))}
                   </select>
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    {activeTenants.length} tenant aktif dari database
+                  </p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-800 mb-1.5">
@@ -1279,14 +1306,32 @@ export default function MasterDataPage() {
                   <select
                     value={uLocationId}
                     onChange={(e) => setULocationId(e.target.value)}
+                    required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {locations.map((l) => (
+                    {!utilityHasAllocatedLocation && (
+                      <option value="">— Pilih kavling —</option>
+                    )}
+                    {(utilityHasAllocatedLocation
+                      ? utilityTenantLocations
+                      : locations
+                    ).map((l) => (
                       <option key={l.id} value={l.id}>
-                        {l.sier_kavling_code}
+                        {l.sier_kavling_code} — {l.zone_block}
                       </option>
                     ))}
                   </select>
+                  <p
+                    className={`mt-1.5 text-xs ${
+                      utilityHasAllocatedLocation
+                        ? "text-emerald-700"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {utilityHasAllocatedLocation
+                      ? "Terisi otomatis dari kavling yang dialokasikan untuk tenant ini."
+                      : "Tenant ini belum memiliki kavling teralokasi; pilih kavling secara manual."}
+                  </p>
                 </div>
               </div>
             )}
