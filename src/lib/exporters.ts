@@ -2,6 +2,13 @@ import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { buildDashboardExcelWorkbook } from "@/lib/excel-workbook";
+import {
+  type AuditLookupInput,
+  buildAuditLookup,
+  getAuditActionMeta,
+  resolveAuditEntity,
+  summarizeAuditChangesPlainText,
+} from "@/lib/audit-format";
 import { getRoleLabel } from "@/lib/rbac";
 import type {
   AuditLogDTO,
@@ -218,12 +225,19 @@ export function exportDashboardPdf(
   doc.save("SIER-OneData_Laporan_Eksekutif.pdf");
 }
 
-function escapeCsvCell(value: string): string {
-  const escaped = value.replace(/"/g, '""');
+function escapeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const singleLine = raw.replace(/\r?\n/g, " ");
+  const escaped = singleLine.replace(/"/g, '""');
   return `"${escaped}"`;
 }
 
-export function exportAuditLogsCsv(logs: AuditLogDTO[]): void {
+export function exportAuditLogsCsv(
+  logs: AuditLogDTO[],
+  lookupInput?: AuditLookupInput
+): void {
+  const lookup = buildAuditLookup({ ...lookupInput, auditLogs: logs });
+
   const headers = [
     "ID Log",
     "Waktu Transaksi (WIB)",
@@ -231,35 +245,52 @@ export function exportAuditLogsCsv(logs: AuditLogDTO[]): void {
     "Email PIC",
     "Divisi",
     "Jenis Aksi",
+    "Kode Aksi",
     "Tipe Entitas",
-    "ID Entitas",
+    "Kode Bisnis Entitas",
+    "Ringkasan Perubahan Nilai",
     "Status HMAC",
     "Hash HMAC-SHA256",
+    "ID Teknis Entitas",
     "Data Sebelum (JSON)",
     "Data Sesudah (JSON)",
   ];
 
-  const rows = logs.map((log) => [
-    log.id,
-    new Date(log.created_at).toLocaleString("id-ID"),
-    log.actor?.full_name ?? log.actor_id,
-    log.actor?.email ?? "-",
-    getRoleLabel(log.actor?.role),
-    log.action,
-    log.entity_type,
-    log.entity_id,
-    log.is_hmac_valid !== false ? "VALID" : "INVALID",
-    log.hmac_hash,
-    log.before_json ? JSON.stringify(log.before_json) : "null",
-    log.after_json ? JSON.stringify(log.after_json) : "null",
-  ]);
+  const rows = logs.map((log) => {
+    const entity = resolveAuditEntity(log, lookup);
+    const actionMeta = getAuditActionMeta(log.action);
+    const changeSummary = summarizeAuditChangesPlainText(log, lookup, {
+      asciiOnly: true,
+    });
+    const actorName =
+      log.actor?.full_name ??
+      lookup.usersById.get(log.actor_id)?.full_name ??
+      log.actor_id.slice(0, 8);
 
-  const csvContent =
-    "\uFEFF" +
-    [
-      headers.map(escapeCsvCell).join(","),
-      ...rows.map((row) => row.map((cell) => escapeCsvCell(String(cell))).join(",")),
-    ].join("\r\n");
+    return [
+      log.id,
+      new Date(log.created_at).toLocaleString("id-ID"),
+      actorName,
+      log.actor?.email ?? lookup.usersById.get(log.actor_id)?.email ?? "-",
+      getRoleLabel(log.actor?.role ?? lookup.usersById.get(log.actor_id)?.role),
+      actionMeta.label,
+      log.action,
+      entity.entityTypeLabel,
+      entity.primaryCode,
+      changeSummary,
+      log.is_hmac_valid === true ? "VALID" : "INVALID",
+      log.hmac_hash,
+      log.entity_id,
+      log.before_json ? JSON.stringify(log.before_json) : "null",
+      log.after_json ? JSON.stringify(log.after_json) : "null",
+    ];
+  });
+
+  const csvContent = [
+    "sep=,",
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(",")),
+  ].join("\r\n");
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -272,7 +303,11 @@ export function exportAuditLogsCsv(logs: AuditLogDTO[]): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportAuditLogsPdf(logs: AuditLogDTO[]): void {
+export function exportAuditLogsPdf(
+  logs: AuditLogDTO[],
+  lookupInput?: AuditLookupInput
+): void {
+  const lookup = buildAuditLookup({ ...lookupInput, auditLogs: logs });
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
 
   doc.setFillColor(11, 74, 130);
@@ -307,23 +342,27 @@ export function exportAuditLogsPdf(logs: AuditLogDTO[]): void {
         "Pelaku PIC",
         "Divisi",
         "Jenis Aksi",
-        "Entitas & ID",
-        "Perubahan Ringkas",
+        "Entitas & Kode",
+        "Perubahan Nilai",
         "HMAC",
       ],
     ],
     body: logs.map((log) => {
-      const afterPreview = log.after_json
-        ? JSON.stringify(log.after_json).slice(0, 75)
-        : "-";
+      const entity = resolveAuditEntity(log, lookup);
+      const actionMeta = getAuditActionMeta(log.action);
+      const changeSummary = summarizeAuditChangesPlainText(log, lookup, {
+        asciiOnly: true,
+      });
       return [
         new Date(log.created_at).toLocaleString("id-ID"),
-        log.actor?.full_name ?? log.actor_id,
+        log.actor?.full_name ??
+          lookup.usersById.get(log.actor_id)?.full_name ??
+          log.actor_id.slice(0, 8),
         getRoleLabel(log.actor?.role),
-        log.action,
-        `${log.entity_type} / ${log.entity_id}`,
-        afterPreview,
-        log.is_hmac_valid !== false ? "VALID" : "INVALID",
+        actionMeta.label,
+        `${entity.entityTypeLabel} / ${entity.primaryCode}`,
+        changeSummary,
+        log.is_hmac_valid === true ? "VALID" : "INVALID",
       ];
     }),
     theme: "grid",

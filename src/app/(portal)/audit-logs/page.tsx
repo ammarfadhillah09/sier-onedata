@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   Eye,
@@ -15,56 +16,39 @@ import {
   X,
 } from "lucide-react";
 import { useData } from "@/context/DataContext";
+import {
+  buildAuditLookup,
+  computeAuditFieldDiffs,
+  getAuditActionMeta,
+  isPicContinuityAuditLog,
+  resolveAuditEntity,
+  summarizeAuditChangesPlainText,
+} from "@/lib/audit-format";
 import { exportAuditLogsCsv, exportAuditLogsPdf } from "@/lib/exporters";
 import { getRoleLabel } from "@/lib/rbac";
 import type { AuditLogDTO } from "@/types/api";
 
-function getActionBadgeClass(action: string): string {
-  if (action.includes("HANDOVER") || action.includes("USER")) {
-    return "bg-indigo-50 text-indigo-800 border-indigo-200";
-  }
-  if (action.includes("APPROVED") || action.includes("CREATED")) {
-    return "bg-emerald-50 text-emerald-800 border-emerald-200";
-  }
-  if (action.includes("REJECTED") || action.includes("DEACTIVATED")) {
-    return "bg-red-50 text-red-700 border-red-200";
-  }
-  return "bg-blue-50 text-[#083B70] border-blue-200";
-}
-
-function summarizeInlineChange(log: AuditLogDTO): {
-  beforeText: string | null;
-  afterText: string | null;
-} {
-  const beforeEntries = log.before_json ? Object.entries(log.before_json) : [];
-  const afterEntries = log.after_json ? Object.entries(log.after_json) : [];
-
-  const beforeText =
-    beforeEntries.length > 0
-      ? beforeEntries
-          .slice(0, 2)
-          .map(([k, v]) => `${k}: ${String(v)}`)
-          .join(", ")
-      : null;
-
-  const afterText =
-    afterEntries.length > 0
-      ? afterEntries
-          .slice(0, 2)
-          .map(([k, v]) => `${k}: ${String(v)}`)
-          .join(", ")
-      : null;
-
-  return { beforeText, afterText };
-}
-
 export default function AuditLogsPage() {
-  const { auditLogs } = useData();
+  const { auditLogs, tenants, locations, utilities, users, validations } =
+    useData();
   const [search, setSearch] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<string>("ALL");
   const [actionFilter, setActionFilter] = useState<string>("ALL");
   const [selectedLog, setSelectedLog] = useState<AuditLogDTO | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  const auditLookup = useMemo(
+    () =>
+      buildAuditLookup({
+        tenants,
+        locations,
+        utilities,
+        users,
+        validations,
+        auditLogs,
+      }),
+    [tenants, locations, utilities, users, validations, auditLogs]
+  );
 
   const distinctActions = useMemo(() => {
     return Array.from(new Set(auditLogs.map((l) => l.action)));
@@ -73,64 +57,112 @@ export default function AuditLogsPage() {
   const filteredLogs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return auditLogs.filter((log) => {
-      if (divisionFilter !== "ALL" && log.actor?.role !== divisionFilter) {
+      const actorRole =
+        log.actor?.role ?? auditLookup.usersById.get(log.actor_id)?.role;
+      if (divisionFilter !== "ALL" && actorRole !== divisionFilter) {
         return false;
       }
       if (actionFilter !== "ALL" && log.action !== actionFilter) {
         return false;
       }
       if (!q) return true;
+
+      const entity = resolveAuditEntity(log, auditLookup);
+      const actionMeta = getAuditActionMeta(log.action);
+      const actorSummary = auditLookup.usersById.get(log.actor_id);
+      const actorName = log.actor?.full_name ?? actorSummary?.full_name ?? "";
+      const actorEmail = log.actor?.email ?? actorSummary?.email ?? "";
+      const changeText = summarizeAuditChangesPlainText(log, auditLookup);
+
       return (
+        entity.primaryCode.toLowerCase().includes(q) ||
+        (entity.secondaryLabel?.toLowerCase().includes(q) ?? false) ||
+        entity.entityTypeLabel.toLowerCase().includes(q) ||
         log.entity_id.toLowerCase().includes(q) ||
         log.entity_type.toLowerCase().includes(q) ||
+        actionMeta.label.toLowerCase().includes(q) ||
         log.action.toLowerCase().includes(q) ||
-        (log.actor?.full_name.toLowerCase().includes(q) ?? false) ||
-        (log.actor?.email.toLowerCase().includes(q) ?? false) ||
-        JSON.stringify(log.after_json ?? {})
-          .toLowerCase()
-          .includes(q)
+        actorName.toLowerCase().includes(q) ||
+        actorEmail.toLowerCase().includes(q) ||
+        changeText.toLowerCase().includes(q)
       );
     });
-  }, [auditLogs, search, divisionFilter, actionFilter]);
+  }, [auditLogs, auditLookup, search, divisionFilter, actionFilter]);
 
   const summaryStats = useMemo(() => {
-    const picContinuityCount = auditLogs.filter(
-      (l) => l.action.includes("HANDOVER") || l.action.startsWith("USER_")
+    const picContinuityCount = auditLogs.filter((l) =>
+      isPicContinuityAuditLog(l)
     ).length;
     const validHmacCount = auditLogs.filter(
-      (l) => l.is_hmac_valid !== false
+      (l) => l.is_hmac_valid === true
     ).length;
     return {
       total: auditLogs.length,
       picContinuityCount,
       validHmacCount,
+      allHmacValid:
+        auditLogs.length === 0 || validHmacCount === auditLogs.length,
     };
   }, [auditLogs]);
 
-  const diffKeys = useMemo(() => {
-    if (!selectedLog) return [];
-    const before = selectedLog.before_json ?? {};
-    const after = selectedLog.after_json ?? {};
-    return Array.from(
-      new Set([...Object.keys(before), ...Object.keys(after)])
+  const selectedModalData = useMemo(() => {
+    if (!selectedLog) return null;
+    const entity = resolveAuditEntity(selectedLog, auditLookup);
+    const actionMeta = getAuditActionMeta(selectedLog.action);
+    const allDiffs = computeAuditFieldDiffs(selectedLog, auditLookup, {
+      includeUnchanged: true,
+    });
+    // Place changed fields first so auditors immediately see what changed
+    const sortedDiffs = [...allDiffs].sort((a, b) => {
+      const aChanged = a.changeKind !== "unchanged" ? 0 : 1;
+      const bChanged = b.changeKind !== "unchanged" ? 0 : 1;
+      return aChanged - bChanged;
+    });
+    const actorSummary = auditLookup.usersById.get(selectedLog.actor_id);
+    const actorName =
+      selectedLog.actor?.full_name ??
+      actorSummary?.full_name ??
+      selectedLog.actor_id.slice(0, 8);
+    const actorRole = getRoleLabel(
+      selectedLog.actor?.role ?? actorSummary?.role
     );
-  }, [selectedLog]);
+
+    return {
+      entity,
+      actionMeta,
+      diffs: sortedDiffs,
+      actorName,
+      actorRole,
+    };
+  }, [selectedLog, auditLookup]);
 
   const handleExportCsv = () => {
-    exportAuditLogsCsv(filteredLogs);
+    exportAuditLogsCsv(filteredLogs, {
+      tenants,
+      locations,
+      utilities,
+      users,
+      validations,
+    });
     setExportNotice("Berhasil mengunduh SIER-OneData_Audit_Log.csv");
     setTimeout(() => setExportNotice(null), 3500);
   };
 
   const handleExportPdf = () => {
-    exportAuditLogsPdf(filteredLogs);
+    exportAuditLogsPdf(filteredLogs, {
+      tenants,
+      locations,
+      utilities,
+      users,
+      validations,
+    });
     setExportNotice("Berhasil mengunduh SIER-OneData_Bukti_Audit.pdf");
     setTimeout(() => setExportNotice(null), 3500);
   };
 
   return (
     <div className="space-y-6">
-      {/* Strictly Read-Only Header (Mockup Page 19) */}
+      {/* Strictly Read-Only Header */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -177,7 +209,7 @@ export default function AuditLogsPage() {
         </div>
       )}
 
-      {/* Policy Notice Banner (uses "Divisi IT" — ZERO "Super Admin") */}
+      {/* Policy Notice Banner */}
       <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-4 flex items-start gap-3 text-sm text-[#083B70] leading-relaxed">
         <ShieldCheck className="h-4 w-4 shrink-0 mt-1 text-[#0B4A82]" />
         <p>
@@ -189,7 +221,7 @@ export default function AuditLogsPage() {
         </p>
       </div>
 
-      {/* 3 Audit Summary KPI Cards (Mockup Page 19) */}
+      {/* 3 Audit Summary KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex items-center justify-between gap-4">
           <div>
@@ -213,6 +245,9 @@ export default function AuditLogsPage() {
             <p className="mt-2 text-2xl sm:text-3xl font-bold text-[#083B70] tabular-nums">
               {summaryStats.picContinuityCount} Peristiwa
             </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Khusus mutasi &amp; manajemen akun PIC
+            </p>
           </div>
           <span className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
             <UserCheck className="h-5 w-5" />
@@ -224,16 +259,32 @@ export default function AuditLogsPage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
               Integritas Tabel Log
             </p>
-            <p className="mt-2 text-lg sm:text-xl font-bold text-emerald-700">
-              Terkunci (Immutable)
+            <p
+              className={`mt-2 text-lg sm:text-xl font-bold ${
+                summaryStats.allHmacValid ? "text-emerald-700" : "text-red-700"
+              }`}
+            >
+              {summaryStats.allHmacValid
+                ? "Terkunci (Immutable)"
+                : "Anomali Hash Terdeteksi"}
             </p>
             <p className="mt-1 text-xs text-slate-600 tabular-nums">
               {summaryStats.validHmacCount} / {summaryStats.total} HMAC-SHA256
               Valid
             </p>
           </div>
-          <span className="h-11 w-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <Lock className="h-5 w-5" />
+          <span
+            className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 ${
+              summaryStats.allHmacValid
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-red-50 text-red-700"
+            }`}
+          >
+            {summaryStats.allHmacValid ? (
+              <Lock className="h-5 w-5" />
+            ) : (
+              <AlertTriangle className="h-5 w-5" />
+            )}
           </span>
         </div>
       </div>
@@ -246,7 +297,7 @@ export default function AuditLogsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari ID entitas (SIER-TNT-001, K-01), nama PIC, atau jenis aksi..."
+            placeholder="Cari kode bisnis (SIER-TNT-001, SIER-RKT-A01), nomor meter, nama PIC, atau jenis aksi..."
             className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B4A82] focus:bg-white focus:outline-none"
           />
         </div>
@@ -269,10 +320,10 @@ export default function AuditLogsPage() {
           onChange={(e) => setActionFilter(e.target.value)}
           className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-800"
         >
-          <option value="ALL">Semua Aksi</option>
+          <option value="ALL">Semua Jenis Aksi</option>
           {distinctActions.map((act) => (
             <option key={act} value={act}>
-              {act}
+              {getAuditActionMeta(act).label}
             </option>
           ))}
         </select>
@@ -281,17 +332,21 @@ export default function AuditLogsPage() {
       {/* Audit Log Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[768px] text-left text-sm">
+          <table className="w-full min-w-[1040px] text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3.5">Waktu (WIB)</th>
-                <th className="px-4 py-3.5">Pelaku (PIC)</th>
-                <th className="px-4 py-3.5">Divisi</th>
-                <th className="px-4 py-3.5">Entitas &amp; ID Induk</th>
-                <th className="px-4 py-3.5">Jenis Aksi</th>
-                <th className="px-4 py-3.5">Perubahan Nilai</th>
-                <th className="px-4 py-3.5">HMAC</th>
-                <th className="px-4 py-3.5 text-right">Diff JSON</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Waktu (WIB)</th>
+                <th className="px-4 py-3.5 min-w-[200px]">Pelaku (PIC)</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Divisi</th>
+                <th className="px-4 py-3.5 min-w-[180px]">
+                  Entitas &amp; ID Induk
+                </th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Jenis Aksi</th>
+                <th className="px-4 py-3.5 min-w-[280px]">Perubahan Nilai</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">HMAC</th>
+                <th className="px-4 py-3.5 text-right whitespace-nowrap">
+                  Detail
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -306,76 +361,140 @@ export default function AuditLogsPage() {
                 </tr>
               ) : (
                 filteredLogs.map((log) => {
-                  const preview = summarizeInlineChange(log);
+                  const entity = resolveAuditEntity(log, auditLookup);
+                  const actionMeta = getAuditActionMeta(log.action);
+                  const changedDiffs = computeAuditFieldDiffs(
+                    log,
+                    auditLookup,
+                    { includeUnchanged: false }
+                  );
+                  const actorSummary = auditLookup.usersById.get(log.actor_id);
+                  const actorName =
+                    log.actor?.full_name ??
+                    actorSummary?.full_name ??
+                    log.actor_id.slice(0, 8);
+                  const actorEmail =
+                    log.actor?.email ?? actorSummary?.email ?? "-";
+                  const actorRole =
+                    log.actor?.role ?? actorSummary?.role ?? null;
+                  const isCreation = log.before_json === null;
+
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums align-middle">
+                      <td className="px-4 py-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums align-top">
                         {new Date(log.created_at).toLocaleString("id-ID")}
                       </td>
-                      <td className="px-4 py-4 align-middle leading-relaxed">
-                        <p className="font-semibold text-slate-900">
-                          {log.actor?.full_name ?? log.actor_id}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-600">
-                          {log.actor?.email ?? "-"}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 text-slate-800 font-medium whitespace-nowrap align-middle">
-                        {getRoleLabel(log.actor?.role)}
-                      </td>
-                      <td className="px-4 py-4 font-mono text-xs whitespace-nowrap align-middle">
-                        <span className="text-slate-600">
-                          {log.entity_type}
-                        </span>
-                        <span className="mx-1 text-slate-400">/</span>
-                        <span className="font-bold text-slate-900">
-                          {log.entity_id}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap align-middle">
-                        <span
-                          className={`inline-flex rounded-md border px-2.5 py-1 font-mono text-xs font-bold ${getActionBadgeClass(
-                            log.action
-                          )}`}
+
+                      <td className="px-4 py-4 min-w-[200px] align-top leading-snug">
+                        <p
+                          className="font-semibold text-slate-900"
+                          title={
+                            !log.actor && !actorSummary
+                              ? `ID Pelaku: ${log.actor_id}`
+                              : undefined
+                          }
                         >
-                          {log.action}
+                          {actorName}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 break-all">
+                          {actorEmail}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-4 text-slate-800 font-medium whitespace-nowrap align-top">
+                        {getRoleLabel(actorRole)}
+                      </td>
+
+                      <td className="px-4 py-4 min-w-[180px] align-top">
+                        <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          {entity.entityTypeLabel}
+                        </span>
+                        <span
+                          title={`ID Penuh: ${entity.fullId}`}
+                          className={`mt-0.5 inline-block text-xs font-bold text-[#083B70] ${
+                            entity.isFallback
+                              ? "font-mono underline decoration-dotted cursor-help"
+                              : ""
+                          }`}
+                        >
+                          {entity.primaryCode}
+                        </span>
+                        {entity.secondaryLabel && (
+                          <span className="block mt-0.5 text-xs text-slate-600 whitespace-normal break-words">
+                            {entity.secondaryLabel}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-4 whitespace-nowrap align-top">
+                        <span
+                          title={`Kode Aksi: ${log.action}`}
+                          className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${actionMeta.badgeClass}`}
+                        >
+                          {actionMeta.label}
                         </span>
                       </td>
-                      <td className="px-4 py-4 max-w-xs text-xs space-y-1 align-middle">
-                        {preview.beforeText && (
-                          <p className="truncate text-red-700 font-mono">
-                            - {preview.beforeText}
-                          </p>
-                        )}
-                        {preview.afterText && (
-                          <p className="truncate text-emerald-700 font-mono">
-                            + {preview.afterText}
-                          </p>
-                        )}
-                        {!preview.beforeText && !preview.afterText && (
-                          <span className="text-slate-500">-</span>
+
+                      <td className="px-4 py-4 min-w-[280px] max-w-md whitespace-normal break-words text-xs align-top">
+                        {changedDiffs.length === 0 ? (
+                          <span className="text-slate-400 italic">
+                            Tidak ada perubahan atribut
+                          </span>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {changedDiffs.map((diff) => (
+                              <div
+                                key={diff.key}
+                                className="whitespace-normal break-words leading-relaxed"
+                              >
+                                <span className="font-semibold text-slate-700">
+                                  {diff.label}:
+                                </span>{" "}
+                                {isCreation && diff.changeKind === "added" ? (
+                                  <span className="font-medium text-emerald-700">
+                                    {diff.afterDisplay}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <span className="text-red-700 line-through decoration-red-400/70">
+                                      {diff.beforeDisplay}
+                                    </span>
+                                    <span className="mx-1.5 text-slate-400 font-semibold">
+                                      &rarr;
+                                    </span>
+                                    <span className="font-semibold text-emerald-700">
+                                      {diff.afterDisplay}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </td>
-                      <td className="px-4 py-4 whitespace-nowrap align-middle">
-                        {log.is_hmac_valid !== false ? (
+
+                      <td className="px-4 py-4 whitespace-nowrap align-top">
+                        {log.is_hmac_valid === true ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             VALID
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700">
+                            <AlertTriangle className="h-3.5 w-3.5" />
                             INVALID
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-4 text-right whitespace-nowrap align-middle">
+
+                      <td className="px-4 py-4 text-right whitespace-nowrap align-top">
                         <button
                           type="button"
                           onClick={() => setSelectedLog(log)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#083B70]"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#083B70] transition-colors"
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          Detail Diff
+                          Detail
                         </button>
                       </td>
                     </tr>
@@ -387,100 +506,146 @@ export default function AuditLogsPage() {
         </div>
       </div>
 
-      {/* JSON Diff Modal */}
-      {selectedLog && (
+      {/* Full Diff & HMAC Verification Modal */}
+      {selectedLog && selectedModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="bg-[#083B70] text-white px-6 py-5 flex items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <span className="rounded-md bg-white/15 px-2.5 py-1 font-mono text-xs font-bold">
-                    {selectedLog.action}
+          <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-3xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
+            <div className="bg-[#083B70] text-white px-6 py-5 flex items-start justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="rounded-md bg-white/15 px-2.5 py-1 text-xs font-bold">
+                    {selectedModalData.actionMeta.label}
                   </span>
-                  <span className="text-sm text-sky-100">
-                    {selectedLog.entity_type} &bull; {selectedLog.entity_id}
+                  <span className="text-sm font-semibold text-sky-100">
+                    {selectedModalData.entity.entityTypeLabel} &bull;{" "}
+                    {selectedModalData.entity.primaryCode}
                   </span>
+                  {selectedModalData.entity.secondaryLabel && (
+                    <span className="text-xs text-sky-200">
+                      ({selectedModalData.entity.secondaryLabel})
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1.5 text-xs text-sky-100/90">
-                  Pelaku: {selectedLog.actor?.full_name ?? selectedLog.actor_id}{" "}
-                  &bull;{" "}
-                  {new Date(selectedLog.created_at).toLocaleString("id-ID")}
+                  Pelaku: <strong>{selectedModalData.actorName}</strong> (
+                  {selectedModalData.actorRole}) &bull;{" "}
+                  {new Date(selectedLog.created_at).toLocaleString("id-ID")} WIB
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-sky-200/80 break-all">
+                  Kode Aksi: {selectedLog.action} &bull; ID Teknis Entitas:{" "}
+                  {selectedLog.entity_id}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="rounded-lg p-1.5 text-sky-200 hover:bg-white/10"
+                aria-label="Tutup modal detail audit"
+                className="rounded-lg p-1.5 text-sky-200 hover:bg-white/10 shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-sm">
+            <div className="p-6 space-y-5 overflow-y-auto text-sm">
+              {/* Translated Field-by-Field Diff Table */}
               <div className="border border-slate-200 rounded-xl overflow-hidden">
                 <table className="w-full text-left">
                   <thead className="bg-slate-50 text-xs text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
-                      <th className="px-4 py-3 w-44">Atribut</th>
+                      <th className="px-4 py-3 w-48">Atribut Data</th>
                       <th className="px-4 py-3 bg-red-50/60 text-red-900">
-                        data_sebelum
+                        Nilai Sebelum
                       </th>
                       <th className="px-4 py-3 bg-emerald-50/60 text-emerald-900">
-                        data_sesudah
+                        Nilai Sesudah
                       </th>
+                      <th className="px-3 py-3 w-24 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 font-mono text-xs">
-                    {diffKeys.map((key) => {
-                      const prevVal = selectedLog.before_json?.[key];
-                      const nextVal = selectedLog.after_json?.[key];
-                      const changed =
-                        JSON.stringify(prevVal) !== JSON.stringify(nextVal);
-                      return (
-                        <tr
-                          key={key}
-                          className={changed ? "bg-amber-50/30" : ""}
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {selectedModalData.diffs.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="px-4 py-6 text-center text-slate-500"
                         >
-                          <td className="px-4 py-3 font-bold text-slate-800">
-                            {key}
-                          </td>
-                          <td className="px-4 py-3 bg-red-50/30 text-red-800 break-all leading-relaxed">
-                            {prevVal === undefined
-                              ? "null"
-                              : JSON.stringify(prevVal)}
-                          </td>
-                          <td className="px-4 py-3 bg-emerald-50/30 text-emerald-900 break-all leading-relaxed">
-                            {nextVal === undefined
-                              ? "null"
-                              : JSON.stringify(nextVal)}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                          Tidak ada atribut data pada catatan ini.
+                        </td>
+                      </tr>
+                    ) : (
+                      selectedModalData.diffs.map((diff) => {
+                        const isChanged = diff.changeKind !== "unchanged";
+                        return (
+                          <tr
+                            key={diff.key}
+                            className={
+                              isChanged ? "bg-amber-50/30" : "opacity-75"
+                            }
+                          >
+                            <td className="px-4 py-3 align-top">
+                              <span className="block font-semibold text-slate-900">
+                                {diff.label}
+                              </span>
+                              <span className="block font-mono text-[11px] text-slate-400">
+                                {diff.key}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 bg-red-50/25 text-red-800 whitespace-normal break-words leading-relaxed align-top">
+                              {selectedLog.before_json === null
+                                ? "-"
+                                : diff.beforeDisplay}
+                            </td>
+                            <td className="px-4 py-3 bg-emerald-50/25 text-emerald-900 font-medium whitespace-normal break-words leading-relaxed align-top">
+                              {selectedLog.after_json === null
+                                ? "-"
+                                : diff.afterDisplay}
+                            </td>
+                            <td className="px-3 py-3 text-center align-top whitespace-nowrap">
+                              {diff.changeKind === "added" &&
+                              selectedLog.before_json === null ? (
+                                <span className="inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                  Baru
+                                </span>
+                              ) : isChanged ? (
+                                <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                  Berubah
+                                </span>
+                              ) : (
+                                <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                  Tetap
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
 
+              {/* Raw Forensic JSON Payloads */}
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-950 text-slate-100 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-red-300 mb-2">
-                    JSON data_sebelum
+                    Payload Mentah (before_json)
                   </p>
-                  <pre className="text-xs font-mono overflow-x-auto leading-relaxed">
+                  <pre className="text-xs font-mono overflow-x-auto whitespace-pre-wrap break-words leading-relaxed">
                     {JSON.stringify(selectedLog.before_json, null, 2)}
                   </pre>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-950 text-slate-100 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-300 mb-2">
-                    JSON data_sesudah
+                    Payload Mentah (after_json)
                   </p>
-                  <pre className="text-xs font-mono overflow-x-auto leading-relaxed">
+                  <pre className="text-xs font-mono overflow-x-auto whitespace-pre-wrap break-words leading-relaxed">
                     {JSON.stringify(selectedLog.after_json, null, 2)}
                   </pre>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-center justify-between gap-4">
+              {/* Cryptographic HMAC-SHA256 Verification Box */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase text-slate-600">
                     Tanda Tangan Kriptografi (HMAC-SHA256)
@@ -489,10 +654,17 @@ export default function AuditLogsPage() {
                     {selectedLog.hmac_hash}
                   </p>
                 </div>
-                <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                  <Lock className="h-3.5 w-3.5" />
-                  IMMUTABLE
-                </span>
+                {selectedLog.is_hmac_valid === true ? (
+                  <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    HMAC VALID &bull; IMMUTABLE
+                  </span>
+                ) : (
+                  <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    HMAC INVALID
+                  </span>
+                )}
               </div>
             </div>
           </div>

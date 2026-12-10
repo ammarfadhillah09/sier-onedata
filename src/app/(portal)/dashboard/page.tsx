@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -8,13 +8,12 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
-  Clock,
   Download,
   Eye,
   FileSpreadsheet,
   FileText,
+  Layers,
   MapPin,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import {
@@ -72,6 +71,41 @@ function HealthScoreRing({ score }: { score: number }) {
   );
 }
 
+function renderComplianceBarLabel(props: {
+  x?: string | number;
+  y?: string | number;
+  width?: string | number;
+  height?: string | number;
+  value?: string | number | boolean | null;
+}) {
+  const x = Number(props.x ?? 0);
+  const y = Number(props.y ?? 0);
+  const width = Number(props.width ?? 0);
+  const height = Number(props.height ?? 0);
+  const numericVal = Number(props.value ?? 0);
+  const labelText = `${numericVal}%`;
+
+  // Place label inside the bar when wide enough so values near 70-79%
+  // never collide with the vertical dashed Target 80% reference line.
+  const placeInside = numericVal >= 18 && width >= 44;
+  const textX = placeInside ? x + width - 10 : x + Math.max(width, 0) + 8;
+  const textY = y + height / 2;
+
+  return (
+    <text
+      x={textX}
+      y={textY}
+      dy={4}
+      textAnchor={placeInside ? "end" : "start"}
+      fill={placeInside ? "#FFFFFF" : "#0F172A"}
+      fontSize={12.5}
+      fontWeight={700}
+    >
+      {labelText}
+    </text>
+  );
+}
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { tenants, locations, utilities, dashboardStats, loading, error } =
@@ -91,6 +125,75 @@ export default function DashboardPage() {
   const [includeSummary, setIncludeSummary] = useState(true);
   const [includeCompliance, setIncludeCompliance] = useState(true);
   const [includeTenants, setIncludeTenants] = useState(true);
+
+  const zoneDistribution = useMemo(() => {
+    const grouped = new Map<
+      string,
+      {
+        zoneName: string;
+        totalKavlings: number;
+        occupiedCount: number;
+        reservedCount: number;
+        vacantCount: number;
+        totalAreaSqm: number;
+      }
+    >();
+
+    let totalAreaAllSqm = 0;
+    let totalVacantAll = 0;
+
+    for (const loc of locations) {
+      const zoneName = loc.zone_block?.trim() || "Zona Lainnya";
+      const area = Number.isFinite(loc.area_sqm) ? loc.area_sqm : 0;
+
+      totalAreaAllSqm += area;
+      if (loc.occupancy_status === "VACANT") {
+        totalVacantAll += 1;
+      }
+
+      const existing = grouped.get(zoneName) ?? {
+        zoneName,
+        totalKavlings: 0,
+        occupiedCount: 0,
+        reservedCount: 0,
+        vacantCount: 0,
+        totalAreaSqm: 0,
+      };
+
+      existing.totalKavlings += 1;
+      existing.totalAreaSqm += area;
+      if (loc.occupancy_status === "OCCUPIED") {
+        existing.occupiedCount += 1;
+      } else if (loc.occupancy_status === "RESERVED") {
+        existing.reservedCount += 1;
+      } else {
+        existing.vacantCount += 1;
+      }
+
+      grouped.set(zoneName, existing);
+    }
+
+    const zones = Array.from(grouped.values())
+      .map((z) => ({
+        ...z,
+        occupancyPct:
+          z.totalKavlings > 0
+            ? Math.round((z.occupiedCount / z.totalKavlings) * 100)
+            : 0,
+      }))
+      .sort(
+        (a, b) =>
+          b.totalKavlings - a.totalKavlings ||
+          b.totalAreaSqm - a.totalAreaSqm ||
+          a.zoneName.localeCompare(b.zoneName, "id-ID")
+      );
+
+    return {
+      zones,
+      totalAreaAllSqm,
+      totalVacantAll,
+    };
+  }, [locations]);
 
   const handleExportExcel = () => {
     exportDashboardExcel(
@@ -132,7 +235,7 @@ export default function DashboardPage() {
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#083B70]">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F3D75]">
               Dashboard Eksekutif
             </h1>
             {user && (
@@ -140,10 +243,6 @@ export default function DashboardPage() {
                 {ROLE_META[user.role].label}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Keuangan &amp; SDM Terisolasi
-            </span>
           </div>
           <p className="mt-2 text-sm text-slate-600 leading-relaxed">
             Ringkasan konsolidasi Single Source of Truth lintas Divisi Bisnis,
@@ -332,18 +431,18 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Charts & Efficiency Comparison Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Horizontal Bar Chart (Mockup Page 2) */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+      {/* Compliance Chart & Dynamic Zone Distribution Row */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Left: Skor Kepatuhan Standar Data per Divisi */}
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#083B70]">
+              <h2 className="text-base sm:text-lg font-bold text-[#0F3D75]">
                 Skor Kepatuhan Standar Data per Divisi
               </h2>
               <p className="mt-1 text-sm text-slate-600 leading-relaxed">
-                Kepatuhan ID Induk, awalan PT, dan kode kavling K-01 s.d. K-12
-                terhadap ambang target 80%
+                Kepatuhan pemetaan ID Induk, awalan badan usaha PT, dan kode
+                kavling baku terhadap ambang target 80%
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-3 py-1 text-xs font-semibold text-red-700 self-start shrink-0">
@@ -357,7 +456,7 @@ export default function DashboardPage() {
                 <BarChart
                   layout="vertical"
                   data={dashboardStats.divisionCompliance}
-                  margin={{ top: 14, right: 48, left: 12, bottom: 10 }}
+                  margin={{ top: 24, right: 28, left: 4, bottom: 8 }}
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
@@ -367,6 +466,7 @@ export default function DashboardPage() {
                   <XAxis
                     type="number"
                     domain={[0, 100]}
+                    ticks={[0, 20, 40, 60, 80, 100]}
                     tickFormatter={(v) => `${v}%`}
                     tick={{ fill: "#475569", fontSize: 12 }}
                     axisLine={{ stroke: "#CBD5E1" }}
@@ -375,7 +475,7 @@ export default function DashboardPage() {
                   <YAxis
                     type="category"
                     dataKey="division"
-                    width={120}
+                    width={114}
                     tick={{ fill: "#0F172A", fontSize: 13, fontWeight: 600 }}
                     axisLine={false}
                     tickLine={false}
@@ -401,22 +501,16 @@ export default function DashboardPage() {
                       fontWeight: 700,
                     }}
                   />
-                  <Bar dataKey="score" radius={[0, 6, 6, 0]} barSize={28}>
+                  <Bar dataKey="score" radius={[0, 6, 6, 0]} barSize={30}>
                     {dashboardStats.divisionCompliance.map((entry) => (
                       <Cell
                         key={entry.divisionKey}
-                        fill={entry.score >= 80 ? "#0B4A82" : "#D97706"}
+                        fill={entry.score >= 80 ? "#0F3D75" : "#B45309"}
                       />
                     ))}
                     <LabelList
                       dataKey="score"
-                      position="right"
-                      formatter={(val) => `${val ?? 0}%`}
-                      style={{
-                        fill: "#0F172A",
-                        fontSize: 13,
-                        fontWeight: 700,
-                      }}
+                      content={renderComplianceBarLabel}
                     />
                   </Bar>
                 </BarChart>
@@ -429,69 +523,103 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Efficiency Comparison Card */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col justify-between gap-5">
+        {/* Right: Sebaran Kavling per Zona Kawasan (Dynamic from DataContext.locations) */}
+        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col justify-between gap-5">
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#083B70]">
-                  Efisiensi Rekonsiliasi Laporan Bulanan
+                <h2 className="text-base sm:text-lg font-bold text-[#0F3D75]">
+                  Sebaran Kavling per Zona Kawasan
                 </h2>
                 <p className="text-sm text-slate-600 mt-1 leading-relaxed">
-                  Perbandingan waktu rekap sebelum &amp; sesudah SIER-OneData (
-                  {period})
+                  Distribusi hunian dan luas lahan kavling per blok kawasan
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-700">
-                Efisiensi 83,3%
+              <span className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-200 text-[#0F3D75] flex items-center justify-center shrink-0">
+                <Layers className="h-4 w-4" />
               </span>
             </div>
 
-            <div className="mt-6 space-y-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="inline-flex items-center gap-2 font-semibold text-slate-700">
-                    <Clock className="h-4 w-4 text-slate-500 shrink-0" />
-                    Proses Manual (3 Excel Terpisah)
-                  </span>
-                  <span className="font-bold text-slate-900 tabular-nums shrink-0">
-                    72 Jam (3 Hari)
-                  </span>
-                </div>
-                <div className="mt-3 h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
-                  <div className="h-full w-full rounded-full bg-slate-500" />
-                </div>
+            {loading && locations.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
+                Memuat data sebaran zona kavling...
               </div>
+            ) : zoneDistribution.zones.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-9 text-center">
+                <MapPin className="h-8 w-8 text-slate-400 mx-auto" />
+                <p className="mt-2.5 text-sm font-semibold text-slate-800">
+                  Belum Ada Data Lokasi Kavling
+                </p>
+                <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                  Tambahkan data kavling pada modul Master Data untuk melihat
+                  distribusi okupansi per zona kawasan.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-3.5 max-h-64 overflow-y-auto pr-1">
+                {zoneDistribution.zones.map((zone) => (
+                  <div
+                    key={zone.zoneName}
+                    className="rounded-xl border border-slate-200/90 bg-slate-50/60 px-4 py-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900 truncate">
+                        {zone.zoneName}
+                      </span>
+                      <span className="shrink-0 inline-flex items-center rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-xs font-semibold text-[#0F3D75] tabular-nums">
+                        {zone.occupiedCount} / {zone.totalKavlings} Terisi (
+                        {zone.occupancyPct}%)
+                      </span>
+                    </div>
 
-              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4">
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="inline-flex items-center gap-2 font-semibold text-[#083B70]">
-                    <CheckCircle2 className="h-4 w-4 text-[#0B4A82] shrink-0" />
-                    Dengan SIER-OneData (Golden Record)
-                  </span>
-                  <span className="font-bold text-[#083B70] tabular-nums shrink-0">
-                    &lt; 12 Jam
-                  </span>
-                </div>
-                <div className="mt-3 h-2.5 w-full rounded-full bg-blue-100 overflow-hidden">
-                  <div className="h-full w-[16.7%] rounded-full bg-[#0B4A82]" />
-                </div>
+                    <div className="mt-2.5 h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#0F3D75] transition-all duration-300"
+                        style={{ width: `${zone.occupancyPct}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-600 tabular-nums">
+                      <span>
+                        {zone.vacantCount} Kosong
+                        {zone.reservedCount > 0
+                          ? ` • ${zone.reservedCount} Dipesan`
+                          : ""}
+                      </span>
+                      <span className="font-medium text-slate-700">
+                        Luas {zone.totalAreaSqm.toLocaleString("id-ID")} m²
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
 
-          <div className="rounded-xl bg-[#083B70] text-white p-4 sm:p-5 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-sky-200">
-                Penghematan Siklus Rekap Manajemen
-              </p>
-              <p className="text-base font-bold mt-1 tabular-nums">
-                72 Jam (3 Hari) &rarr; &lt; 12 Jam
-              </p>
+          {/* Aggregate Footer Bar */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="text-slate-700 tabular-nums">
+              <span>
+                Total Lahan:{" "}
+                <strong className="text-slate-900">
+                  {zoneDistribution.totalAreaAllSqm.toLocaleString("id-ID")} m²
+                </strong>
+              </span>
+              <span className="mx-2 text-slate-300">&bull;</span>
+              <span>
+                Siap Huni:{" "}
+                <strong className="text-emerald-700">
+                  {zoneDistribution.totalVacantAll} Kosong
+                </strong>
+              </span>
             </div>
-            <span className="rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-emerald-300 shrink-0">
-              SIAP AUDIT
-            </span>
+            <Link
+              href="/master-data"
+              className="inline-flex items-center gap-1 font-semibold text-[#0F3D75] hover:underline shrink-0"
+            >
+              <span>Lihat Master Lokasi</span>
+              <span aria-hidden="true">&rarr;</span>
+            </Link>
           </div>
         </div>
       </div>
