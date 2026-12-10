@@ -21,6 +21,7 @@ import { TenantDetail360 } from "@/components/TenantDetail360";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { useData } from "@/context/DataContext";
+import { getLocations, getTenants } from "@/lib/dataService";
 import { canEditLocation, canEditTenant, canEditUtility } from "@/lib/rbac";
 import type {
   LocationDTO,
@@ -47,6 +48,7 @@ export default function MasterDataPage() {
     utilities,
     auditLogs,
     dashboardStats,
+    refreshAll,
     addTenant,
     editTenant,
     addLocation,
@@ -91,6 +93,7 @@ export default function MasterDataPage() {
   const [lArea, setLArea] = useState("4000");
   const [lStatus, setLStatus] = useState<OccupancyStatus>("VACANT");
   const [lTenantId, setLTenantId] = useState("");
+  const [lLocalCodeAset, setLLocalCodeAset] = useState("");
 
   const [uTenantId, setUTenantId] = useState("");
   const [uLocationId, setULocationId] = useState("");
@@ -98,6 +101,14 @@ export default function MasterDataPage() {
   const [uMeter, setUMeter] = useState("");
   const [uUsage, setUUsage] = useState("1000");
   const [uPeriod, setUPeriod] = useState("2026-11");
+  const [uLocalCodeUtilitas, setULocalCodeUtilitas] = useState("");
+  const [utilityTenantsOverride, setUtilityTenantsOverride] = useState<
+    TenantDTO[] | null
+  >(null);
+  const [utilityLocationsOverride, setUtilityLocationsOverride] = useState<
+    LocationDTO[] | null
+  >(null);
+  const [loadingUtilityOptions, setLoadingUtilityOptions] = useState(false);
 
   const allowTenantWrite = canEditTenant(user?.role);
   const allowLocationWrite = canEditLocation(user?.role);
@@ -262,13 +273,31 @@ export default function MasterDataPage() {
     }
   };
 
+  // Semua tenant & kavling dari API/database terbaru (tanpa filter penyembunyi)
+  const utilityTenantOptions = utilityTenantsOverride ?? tenants;
+  const utilityLocationOptions = utilityLocationsOverride ?? locations;
+
+  const getTenantDivisionCode = (
+    tenantId: string,
+    division: "ASET" | "UTILITAS",
+    sourceTenants: TenantDTO[] = utilityTenantOptions
+  ): string => {
+    if (!tenantId) return "";
+    return (
+      sourceTenants
+        .find((t) => t.id === tenantId)
+        ?.code_mappings?.find((m) => m.division === division)?.local_code ?? ""
+    );
+  };
+
   const openLocationCreate = () => {
     setFormError(null);
-    setLCode(`K-${String(locations.length + 1).padStart(2, "0")}`);
-    setLZone("Kawasan Industri Rungkut");
-    setLArea("4500");
+    setLCode("");
+    setLZone("");
+    setLArea("");
     setLStatus("VACANT");
     setLTenantId("");
+    setLLocalCodeAset("");
     setLocationModal({ mode: "create" });
   };
 
@@ -279,6 +308,7 @@ export default function MasterDataPage() {
     setLArea(String(l.area_sqm));
     setLStatus(l.occupancy_status);
     setLTenantId(l.tenant_id ?? "");
+    setLLocalCodeAset(getTenantDivisionCode(l.tenant_id ?? "", "ASET"));
     setLocationModal({ mode: "edit", item: l });
   };
 
@@ -292,8 +322,15 @@ export default function MasterDataPage() {
       );
       return;
     }
+    if (lLocalCodeAset.trim() && !lTenantId) {
+      setFormError(
+        "Pilih Tenant Penghuni terlebih dahulu untuk menyimpan Kode Lokal Aset."
+      );
+      return;
+    }
     setSaving(true);
     try {
+      const normalizedAsetCode = lLocalCodeAset.trim().toUpperCase() || null;
       if (locationModal?.mode === "create") {
         await addLocation({
           sier_kavling_code: lCode.trim().toUpperCase(),
@@ -301,6 +338,7 @@ export default function MasterDataPage() {
           area_sqm: Number(lArea),
           occupancy_status: lStatus,
           tenant_id: lTenantId || null,
+          local_code_aset: normalizedAsetCode,
         });
       } else if (locationModal?.item) {
         await editLocation(locationModal.item.id, {
@@ -308,6 +346,7 @@ export default function MasterDataPage() {
           area_sqm: Number(lArea),
           occupancy_status: lStatus,
           tenant_id: lTenantId || null,
+          local_code_aset: normalizedAsetCode,
         });
       }
       setLocationModal(null);
@@ -320,15 +359,111 @@ export default function MasterDataPage() {
     }
   };
 
+  const findAllocatedLocations = (
+    tenantId: string,
+    sourceTenants: TenantDTO[],
+    sourceLocations: LocationDTO[]
+  ): LocationDTO[] => {
+    if (!tenantId) return [];
+    const seen = new Set<string>();
+    const combined: LocationDTO[] = [];
+    for (const loc of sourceLocations) {
+      if (loc.tenant_id === tenantId && !seen.has(loc.id)) {
+        seen.add(loc.id);
+        combined.push(loc);
+      }
+    }
+    const tenantRecord = sourceTenants.find((t) => t.id === tenantId);
+    for (const embeddedLoc of tenantRecord?.locations ?? []) {
+      if (!seen.has(embeddedLoc.id)) {
+        seen.add(embeddedLoc.id);
+        combined.push(embeddedLoc);
+      }
+    }
+    return combined;
+  };
+
+  const locationsOfTenant = (tenantId: string): LocationDTO[] =>
+    findAllocatedLocations(
+      tenantId,
+      utilityTenantOptions,
+      utilityLocationOptions
+    );
+
+  const effectiveUTenantId = uTenantId || utilityTenantOptions[0]?.id || "";
+  const utilityTenantLocations = locationsOfTenant(effectiveUTenantId);
+  const utilityAllocatedIds = new Set(utilityTenantLocations.map((l) => l.id));
+  const utilityOtherLocations = utilityLocationOptions.filter(
+    (l) => !utilityAllocatedIds.has(l.id)
+  );
+  const utilityHasAllocatedLocation = utilityTenantLocations.length > 0;
+  const effectiveULocationId =
+    uLocationId ||
+    (utilityHasAllocatedLocation ? utilityTenantLocations[0].id : "");
+
+  const handleUtilityTenantChange = (tenantId: string) => {
+    setUTenantId(tenantId);
+    setULocationId(locationsOfTenant(tenantId)[0]?.id ?? "");
+    setULocalCodeUtilitas(getTenantDivisionCode(tenantId, "UTILITAS"));
+  };
+
+  const closeUtilityModal = () => {
+    setUtilityModal(null);
+    setUtilityTenantsOverride(null);
+    setUtilityLocationsOverride(null);
+    setLoadingUtilityOptions(false);
+  };
+
   const openUtilityCreate = () => {
     setFormError(null);
-    setUTenantId(tenants[0]?.id ?? "");
-    setULocationId(locations[0]?.id ?? "");
+    const firstTenantId = tenants[0]?.id ?? "";
+    setUTenantId(firstTenantId);
+    setULocationId(
+      findAllocatedLocations(firstTenantId, tenants, locations)[0]?.id ?? ""
+    );
     setUType("WATER");
     setUMeter(`MTR-WTR-${String(utilities.length + 1).padStart(2, "0")}`);
     setUUsage("1200");
     setUPeriod("2026-11");
+    setULocalCodeUtilitas(
+      getTenantDivisionCode(firstTenantId, "UTILITAS", tenants)
+    );
+    setUtilityTenantsOverride(null);
+    setUtilityLocationsOverride(null);
+    setLoadingUtilityOptions(true);
     setUtilityModal({ mode: "create" });
+
+    void refreshAll();
+    void Promise.all([getTenants(), getLocations()])
+      .then(([freshTenants, freshLocations]) => {
+        setUtilityTenantsOverride(freshTenants);
+        setUtilityLocationsOverride(freshLocations);
+        setUTenantId((prevTenantId) => {
+          const nextTenantId = prevTenantId || freshTenants[0]?.id || "";
+          setULocationId((prevLocId) => {
+            if (prevLocId) return prevLocId;
+            return (
+              findAllocatedLocations(
+                nextTenantId,
+                freshTenants,
+                freshLocations
+              )[0]?.id ?? ""
+            );
+          });
+          setULocalCodeUtilitas(
+            (prevCode) =>
+              prevCode ||
+              getTenantDivisionCode(nextTenantId, "UTILITAS", freshTenants)
+          );
+          return nextTenantId;
+        });
+      })
+      .catch(() => {
+        // Fallback smoothly to current DataContext state
+      })
+      .finally(() => {
+        setLoadingUtilityOptions(false);
+      });
   };
 
   const openUtilityEdit = (u: UtilityRecordDTO) => {
@@ -339,6 +474,7 @@ export default function MasterDataPage() {
     setUMeter(u.meter_number);
     setUUsage(String(u.monthly_usage));
     setUPeriod(u.billing_period);
+    setULocalCodeUtilitas(getTenantDivisionCode(u.tenant_id, "UTILITAS"));
     setUtilityModal({ mode: "edit", item: u });
   };
 
@@ -346,16 +482,28 @@ export default function MasterDataPage() {
     e.preventDefault();
     if (!user) return;
     setFormError(null);
+    if (
+      utilityModal?.mode === "create" &&
+      (!effectiveUTenantId || !effectiveULocationId)
+    ) {
+      setFormError(
+        "Pilih tenant dan kavling baku terlebih dahulu sebelum menyimpan data utilitas."
+      );
+      return;
+    }
     setSaving(true);
     try {
+      const normalizedUtilitasCode =
+        uLocalCodeUtilitas.trim().toUpperCase() || null;
       if (utilityModal?.mode === "create") {
         await addUtility({
-          tenant_id: uTenantId,
-          location_id: uLocationId,
+          tenant_id: effectiveUTenantId,
+          location_id: effectiveULocationId,
           utility_type: uType,
           meter_number: uMeter,
           monthly_usage: Number(uUsage),
           billing_period: uPeriod,
+          local_code_utilitas: normalizedUtilitasCode,
         });
       } else if (utilityModal?.item) {
         await editUtility(utilityModal.item.id, {
@@ -363,9 +511,10 @@ export default function MasterDataPage() {
           meter_number: uMeter,
           monthly_usage: Number(uUsage),
           billing_period: uPeriod,
+          local_code_utilitas: normalizedUtilitasCode,
         });
       }
-      setUtilityModal(null);
+      closeUtilityModal();
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : "Gagal menyimpan utilitas."
@@ -395,7 +544,7 @@ export default function MasterDataPage() {
     activeTab === "tenants"
       ? "Tambah Tenant Baru"
       : activeTab === "locations"
-        ? "Tambah Lokasi / Kavling"
+        ? "Tambah Kavling"
         : "Tambah Data Utilitas";
 
   const previewAutoSierCode = `SIER-TNT-${String(tenants.length + 1).padStart(3, "0")}`;
@@ -829,7 +978,7 @@ export default function MasterDataPage() {
                               title={
                                 allowLocationWrite
                                   ? "Edit Master Lokasi"
-                                  : "Hanya Divisi Aset yang dapat mengubah Master Lokasi"
+                                  : "Hanya Divisi Aset atau Divisi IT yang dapat mengubah Master Lokasi"
                               }
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -1100,7 +1249,7 @@ export default function MasterDataPage() {
         </div>
       )}
 
-      {/* Modal: Create/Edit Location (Divisi Aset Only) */}
+      {/* Modal: Create/Edit Location (Divisi Aset & Divisi IT) */}
       {locationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <form
@@ -1110,7 +1259,7 @@ export default function MasterDataPage() {
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-[#083B70]">
                 {locationModal.mode === "create"
-                  ? "Tambah Lokasi / Kavling Baku"
+                  ? "Tambah Kavling Baru"
                   : `Edit Kavling ${locationModal.item?.sier_kavling_code}`}
               </h3>
               <button
@@ -1131,7 +1280,7 @@ export default function MasterDataPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Kode Kavling (K-01 s.d. K-12)
+                  Kode Kavling
                 </label>
                 <input
                   type="text"
@@ -1139,7 +1288,8 @@ export default function MasterDataPage() {
                   disabled={locationModal.mode === "edit"}
                   value={lCode}
                   onChange={(e) => setLCode(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono disabled:bg-slate-100"
+                  placeholder="Contoh: SIER-PIER-D06"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono uppercase disabled:bg-slate-100"
                 />
               </div>
               <div>
@@ -1149,9 +1299,11 @@ export default function MasterDataPage() {
                 <input
                   type="number"
                   required
-                  min={100}
+                  min={1}
+                  step="any"
                   value={lArea}
                   onChange={(e) => setLArea(e.target.value)}
+                  placeholder="Contoh: 5000"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
                 />
               </div>
@@ -1159,18 +1311,47 @@ export default function MasterDataPage() {
 
             <div>
               <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Zona / Blok Kawasan
+                Blok Kawasan
               </label>
               <input
                 type="text"
                 required
                 value={lZone}
                 onChange={(e) => setLZone(e.target.value)}
+                placeholder="Contoh: PIER Blok D"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  Tenant Penghuni (Opsional)
+                </label>
+                <select
+                  value={lTenantId}
+                  onChange={(e) => {
+                    const nextTenantId = e.target.value;
+                    setLTenantId(nextTenantId);
+                    setLLocalCodeAset(
+                      getTenantDivisionCode(nextTenantId, "ASET")
+                    );
+                    if (nextTenantId && lStatus === "VACANT") {
+                      setLStatus("OCCUPIED");
+                    } else if (!nextTenantId && lStatus === "OCCUPIED") {
+                      setLStatus("VACANT");
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                >
+                  <option value="">— Kosong / Belum Ada Penghuni —</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.sier_tenant_code} — {t.legal_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                   Status Okupansi
@@ -1182,28 +1363,29 @@ export default function MasterDataPage() {
                   }
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                 >
-                  <option value="OCCUPIED">OCCUPIED</option>
-                  <option value="RESERVED">RESERVED</option>
                   <option value="VACANT">VACANT</option>
+                  <option value="RESERVED">RESERVED</option>
+                  <option value="OCCUPIED">OCCUPIED</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Tenant Penghuni
-                </label>
-                <select
-                  value={lTenantId}
-                  onChange={(e) => setLTenantId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-                >
-                  <option value="">— Kosong —</option>
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.sier_tenant_code} ({t.legal_name})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                Kode Lokal Aset (Opsional)
+              </label>
+              <input
+                type="text"
+                value={lLocalCodeAset}
+                onChange={(e) => setLLocalCodeAset(e.target.value)}
+                placeholder="Contoh: AST-RKT-K07"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono uppercase"
+              />
+              <p className="mt-1.5 text-xs text-slate-600">
+                Disimpan ke <code className="font-mono">code_mappings</code>{" "}
+                dan tampil di kolom Mapping Kode Lokal (3 Divisi) jika Tenant
+                Penghuni dipilih.
+              </p>
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
@@ -1241,7 +1423,7 @@ export default function MasterDataPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setUtilityModal(null)}
+                onClick={closeUtilityModal}
                 className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
@@ -1261,32 +1443,82 @@ export default function MasterDataPage() {
                     Tenant Induk
                   </label>
                   <select
-                    value={uTenantId}
-                    onChange={(e) => setUTenantId(e.target.value)}
+                    value={effectiveUTenantId}
+                    onChange={(e) => handleUtilityTenantChange(e.target.value)}
+                    required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {tenants.map((t) => (
+                    {utilityTenantOptions.length === 0 && (
+                      <option value="">Belum ada tenant terdaftar</option>
+                    )}
+                    {utilityTenantOptions.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.sier_tenant_code} — {t.legal_name}
+                        {t.status !== "ACTIVE" ? " (Non-Aktif)" : ""}
                       </option>
                     ))}
                   </select>
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    {loadingUtilityOptions
+                      ? "Memperbarui daftar tenant terbaru dari database..."
+                      : `${utilityTenantOptions.length} tenant dari database`}
+                  </p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                     Kavling Baku
                   </label>
                   <select
-                    value={uLocationId}
+                    value={effectiveULocationId}
                     onChange={(e) => setULocationId(e.target.value)}
+                    required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.sier_kavling_code}
-                      </option>
-                    ))}
+                    {utilityHasAllocatedLocation ? (
+                      <>
+                        <optgroup label="Kavling Teralokasi untuk Tenant Ini">
+                          {utilityTenantLocations.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.sier_kavling_code} — {l.zone_block}
+                            </option>
+                          ))}
+                        </optgroup>
+                        {utilityOtherLocations.length > 0 && (
+                          <optgroup label="Semua Kavling Lainnya">
+                            {utilityOtherLocations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.sier_kavling_code} — {l.zone_block} (
+                                {l.occupancy_status})
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <option value="">— Pilih kavling —</option>
+                        {utilityLocationOptions.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.sier_kavling_code} — {l.zone_block} (
+                            {l.occupancy_status})
+                          </option>
+                        ))}
+                      </>
+                    )}
                   </select>
+                  <p
+                    className={`mt-1.5 text-xs ${
+                      utilityHasAllocatedLocation
+                        ? "text-emerald-700"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {utilityHasAllocatedLocation
+                      ? `Terisi otomatis (${utilityLocationOptions.length} kavling tersedia): ${utilityTenantLocations
+                          .map((l) => `${l.sier_kavling_code} (${l.zone_block})`)
+                          .join(", ")}`
+                      : `Tenant ini belum memiliki kavling teralokasi (${utilityLocationOptions.length} kavling tersedia).`}
+                  </p>
                 </div>
               </div>
             )}
@@ -1349,10 +1581,28 @@ export default function MasterDataPage() {
               </div>
             </div>
 
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                Kode Lokal Utilitas (Opsional)
+              </label>
+              <input
+                type="text"
+                value={uLocalCodeUtilitas}
+                onChange={(e) => setULocalCodeUtilitas(e.target.value)}
+                placeholder="Contoh: UTL-KLS-106"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono uppercase"
+              />
+              <p className="mt-1.5 text-xs text-slate-600">
+                Disimpan ke <code className="font-mono">code_mappings</code>{" "}
+                untuk tenant terkait agar tampil di kolom Mapping Kode Lokal (3
+                Divisi).
+              </p>
+            </div>
+
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setUtilityModal(null)}
+                onClick={closeUtilityModal}
                 className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal

@@ -62,7 +62,7 @@ export function canEditTenant(role?: Role | null): boolean {
 }
 
 export function canEditLocation(role?: Role | null): boolean {
-  return role === "ASET";
+  return role === "ASET" || role === "IT_ADMIN";
 }
 
 export function canEditUtility(role?: Role | null): boolean {

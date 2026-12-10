@@ -129,6 +129,7 @@ interface DataContextValue {
     area_sqm: number;
     occupancy_status: OccupancyStatus;
     tenant_id?: string | null;
+    local_code_aset?: string | null;
   }) => Promise<LocationDTO>;
   editLocation: (
     id: string,
@@ -137,6 +138,7 @@ interface DataContextValue {
       area_sqm?: number;
       occupancy_status?: OccupancyStatus;
       tenant_id?: string | null;
+      local_code_aset?: string | null;
     }
   ) => Promise<LocationDTO>;
   addUtility: (input: {
@@ -146,6 +148,7 @@ interface DataContextValue {
     meter_number: string;
     monthly_usage: number;
     billing_period: string;
+    local_code_utilitas?: string | null;
   }) => Promise<UtilityRecordDTO>;
   editUtility: (
     id: string,
@@ -154,6 +157,7 @@ interface DataContextValue {
       meter_number?: string;
       monthly_usage?: number;
       billing_period?: string;
+      local_code_utilitas?: string | null;
     }
   ) => Promise<UtilityRecordDTO>;
   commitStagingToMaster: (
@@ -331,6 +335,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       area_sqm: number;
       occupancy_status: OccupancyStatus;
       tenant_id?: string | null;
+      local_code_aset?: string | null;
     }) => {
       const created = await dataService.createLocation(input);
       await refreshAll();
@@ -347,6 +352,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         area_sqm?: number;
         occupancy_status?: OccupancyStatus;
         tenant_id?: string | null;
+        local_code_aset?: string | null;
       }
     ) => {
       const updated = await dataService.updateLocation(id, input);
@@ -364,6 +370,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       meter_number: string;
       monthly_usage: number;
       billing_period: string;
+      local_code_utilitas?: string | null;
     }) => {
       const created = await dataService.createUtility(input);
       await refreshAll();
@@ -380,6 +387,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         meter_number?: string;
         monthly_usage?: number;
         billing_period?: string;
+        local_code_utilitas?: string | null;
       }
     ) => {
       const updated = await dataService.updateUtility(id, input);

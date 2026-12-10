@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OccupancyStatus } from "@prisma/client";
+import { Division, OccupancyStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
+import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import { toLocationDTO } from "@/lib/mappers";
 import type { ApiResponse, LocationDTO, UpdateLocationRequest } from "@/types/api";
 
@@ -9,7 +10,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(req, ["ASET"]);
+  const auth = await requireAuth(req, ["ASET", "IT_ADMIN"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
@@ -68,6 +69,15 @@ export async function PATCH(
         },
       });
 
+      let savedAsetCode: string | null = null;
+      if (next.tenant_id && body.local_code_aset?.trim()) {
+        savedAsetCode = await upsertDivisionCodeMapping(tx, {
+          tenantId: next.tenant_id,
+          division: Division.ASET,
+          localCode: body.local_code_aset,
+        });
+      }
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action: "LOCATION_UPDATED",
@@ -80,6 +90,7 @@ export async function PATCH(
           area_sqm: next.area_sqm,
           occupancy_status: next.occupancy_status,
           tenant_id: next.tenant_id,
+          ...(savedAsetCode ? { local_code_aset: savedAsetCode } : {}),
         },
       });
 
