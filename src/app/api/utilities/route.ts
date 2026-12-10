@@ -105,12 +105,15 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json<ApiResponse<UtilityRecordDTO[]>>({
-      success: true,
-      data: records.map(toUtilityRecordDTO),
-      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
-      error: null,
-    });
+    return NextResponse.json<ApiResponse<UtilityRecordDTO[]>>(
+      {
+        success: true,
+        data: records.map(toUtilityRecordDTO),
+        ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
+        error: null,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return NextResponse.json<ApiResponse<null>>(
       {

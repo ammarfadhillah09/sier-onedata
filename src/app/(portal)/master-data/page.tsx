@@ -21,6 +21,7 @@ import { TenantDetail360 } from "@/components/TenantDetail360";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { useData } from "@/context/DataContext";
+import { getLocations, getTenants } from "@/lib/dataService";
 import { canEditLocation, canEditTenant, canEditUtility } from "@/lib/rbac";
 import type {
   LocationDTO,
@@ -101,6 +102,13 @@ export default function MasterDataPage() {
   const [uUsage, setUUsage] = useState("1000");
   const [uPeriod, setUPeriod] = useState("2026-11");
   const [uLocalCodeUtilitas, setULocalCodeUtilitas] = useState("");
+  const [utilityTenantsOverride, setUtilityTenantsOverride] = useState<
+    TenantDTO[] | null
+  >(null);
+  const [utilityLocationsOverride, setUtilityLocationsOverride] = useState<
+    LocationDTO[] | null
+  >(null);
+  const [loadingUtilityOptions, setLoadingUtilityOptions] = useState(false);
 
   const allowTenantWrite = canEditTenant(user?.role);
   const allowLocationWrite = canEditLocation(user?.role);
@@ -265,13 +273,18 @@ export default function MasterDataPage() {
     }
   };
 
+  // Semua tenant & kavling dari API/database terbaru (tanpa filter penyembunyi)
+  const utilityTenantOptions = utilityTenantsOverride ?? tenants;
+  const utilityLocationOptions = utilityLocationsOverride ?? locations;
+
   const getTenantDivisionCode = (
     tenantId: string,
-    division: "ASET" | "UTILITAS"
+    division: "ASET" | "UTILITAS",
+    sourceTenants: TenantDTO[] = utilityTenantOptions
   ): string => {
     if (!tenantId) return "";
     return (
-      tenants
+      sourceTenants
         .find((t) => t.id === tenantId)
         ?.code_mappings?.find((m) => m.division === division)?.local_code ?? ""
     );
@@ -346,18 +359,21 @@ export default function MasterDataPage() {
     }
   };
 
-  // Semua tenant dari state/API PostgreSQL (tanpa filter); kavling otomatis mengikuti alokasi tenant
-  const locationsOfTenant = (tenantId: string): LocationDTO[] => {
+  const findAllocatedLocations = (
+    tenantId: string,
+    sourceTenants: TenantDTO[],
+    sourceLocations: LocationDTO[]
+  ): LocationDTO[] => {
     if (!tenantId) return [];
     const seen = new Set<string>();
     const combined: LocationDTO[] = [];
-    for (const loc of locations) {
+    for (const loc of sourceLocations) {
       if (loc.tenant_id === tenantId && !seen.has(loc.id)) {
         seen.add(loc.id);
         combined.push(loc);
       }
     }
-    const tenantRecord = tenants.find((t) => t.id === tenantId);
+    const tenantRecord = sourceTenants.find((t) => t.id === tenantId);
     for (const embeddedLoc of tenantRecord?.locations ?? []) {
       if (!seen.has(embeddedLoc.id)) {
         seen.add(embeddedLoc.id);
@@ -367,8 +383,19 @@ export default function MasterDataPage() {
     return combined;
   };
 
-  const effectiveUTenantId = uTenantId || tenants[0]?.id || "";
+  const locationsOfTenant = (tenantId: string): LocationDTO[] =>
+    findAllocatedLocations(
+      tenantId,
+      utilityTenantOptions,
+      utilityLocationOptions
+    );
+
+  const effectiveUTenantId = uTenantId || utilityTenantOptions[0]?.id || "";
   const utilityTenantLocations = locationsOfTenant(effectiveUTenantId);
+  const utilityAllocatedIds = new Set(utilityTenantLocations.map((l) => l.id));
+  const utilityOtherLocations = utilityLocationOptions.filter(
+    (l) => !utilityAllocatedIds.has(l.id)
+  );
   const utilityHasAllocatedLocation = utilityTenantLocations.length > 0;
   const effectiveULocationId =
     uLocationId ||
@@ -380,18 +407,63 @@ export default function MasterDataPage() {
     setULocalCodeUtilitas(getTenantDivisionCode(tenantId, "UTILITAS"));
   };
 
+  const closeUtilityModal = () => {
+    setUtilityModal(null);
+    setUtilityTenantsOverride(null);
+    setUtilityLocationsOverride(null);
+    setLoadingUtilityOptions(false);
+  };
+
   const openUtilityCreate = () => {
     setFormError(null);
     const firstTenantId = tenants[0]?.id ?? "";
     setUTenantId(firstTenantId);
-    setULocationId(locationsOfTenant(firstTenantId)[0]?.id ?? "");
+    setULocationId(
+      findAllocatedLocations(firstTenantId, tenants, locations)[0]?.id ?? ""
+    );
     setUType("WATER");
     setUMeter(`MTR-WTR-${String(utilities.length + 1).padStart(2, "0")}`);
     setUUsage("1200");
     setUPeriod("2026-11");
-    setULocalCodeUtilitas(getTenantDivisionCode(firstTenantId, "UTILITAS"));
+    setULocalCodeUtilitas(
+      getTenantDivisionCode(firstTenantId, "UTILITAS", tenants)
+    );
+    setUtilityTenantsOverride(null);
+    setUtilityLocationsOverride(null);
+    setLoadingUtilityOptions(true);
     setUtilityModal({ mode: "create" });
+
     void refreshAll();
+    void Promise.all([getTenants(), getLocations()])
+      .then(([freshTenants, freshLocations]) => {
+        setUtilityTenantsOverride(freshTenants);
+        setUtilityLocationsOverride(freshLocations);
+        setUTenantId((prevTenantId) => {
+          const nextTenantId = prevTenantId || freshTenants[0]?.id || "";
+          setULocationId((prevLocId) => {
+            if (prevLocId) return prevLocId;
+            return (
+              findAllocatedLocations(
+                nextTenantId,
+                freshTenants,
+                freshLocations
+              )[0]?.id ?? ""
+            );
+          });
+          setULocalCodeUtilitas(
+            (prevCode) =>
+              prevCode ||
+              getTenantDivisionCode(nextTenantId, "UTILITAS", freshTenants)
+          );
+          return nextTenantId;
+        });
+      })
+      .catch(() => {
+        // Fallback smoothly to current DataContext state
+      })
+      .finally(() => {
+        setLoadingUtilityOptions(false);
+      });
   };
 
   const openUtilityEdit = (u: UtilityRecordDTO) => {
@@ -442,7 +514,7 @@ export default function MasterDataPage() {
           local_code_utilitas: normalizedUtilitasCode,
         });
       }
-      setUtilityModal(null);
+      closeUtilityModal();
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : "Gagal menyimpan utilitas."
@@ -1351,7 +1423,7 @@ export default function MasterDataPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setUtilityModal(null)}
+                onClick={closeUtilityModal}
                 className="text-slate-500 hover:text-slate-800"
               >
                 <X className="h-5 w-5" />
@@ -1376,10 +1448,10 @@ export default function MasterDataPage() {
                     required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {tenants.length === 0 && (
+                    {utilityTenantOptions.length === 0 && (
                       <option value="">Belum ada tenant terdaftar</option>
                     )}
-                    {tenants.map((t) => (
+                    {utilityTenantOptions.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.sier_tenant_code} — {t.legal_name}
                         {t.status !== "ACTIVE" ? " (Non-Aktif)" : ""}
@@ -1387,7 +1459,9 @@ export default function MasterDataPage() {
                     ))}
                   </select>
                   <p className="mt-1.5 text-xs text-slate-600">
-                    {tenants.length} tenant terdaftar di database
+                    {loadingUtilityOptions
+                      ? "Memperbarui daftar tenant terbaru dari database..."
+                      : `${utilityTenantOptions.length} tenant dari database`}
                   </p>
                 </div>
                 <div>
@@ -1400,17 +1474,37 @@ export default function MasterDataPage() {
                     required
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
                   >
-                    {!utilityHasAllocatedLocation && (
-                      <option value="">— Pilih kavling —</option>
+                    {utilityHasAllocatedLocation ? (
+                      <>
+                        <optgroup label="Kavling Teralokasi untuk Tenant Ini">
+                          {utilityTenantLocations.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.sier_kavling_code} — {l.zone_block}
+                            </option>
+                          ))}
+                        </optgroup>
+                        {utilityOtherLocations.length > 0 && (
+                          <optgroup label="Semua Kavling Lainnya">
+                            {utilityOtherLocations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.sier_kavling_code} — {l.zone_block} (
+                                {l.occupancy_status})
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <option value="">— Pilih kavling —</option>
+                        {utilityLocationOptions.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.sier_kavling_code} — {l.zone_block} (
+                            {l.occupancy_status})
+                          </option>
+                        ))}
+                      </>
                     )}
-                    {(utilityHasAllocatedLocation
-                      ? utilityTenantLocations
-                      : locations
-                    ).map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.sier_kavling_code} — {l.zone_block}
-                      </option>
-                    ))}
                   </select>
                   <p
                     className={`mt-1.5 text-xs ${
@@ -1420,10 +1514,10 @@ export default function MasterDataPage() {
                     }`}
                   >
                     {utilityHasAllocatedLocation
-                      ? `Terisi otomatis dari alokasi tenant: ${utilityTenantLocations
+                      ? `Terisi otomatis (${utilityLocationOptions.length} kavling tersedia): ${utilityTenantLocations
                           .map((l) => `${l.sier_kavling_code} (${l.zone_block})`)
                           .join(", ")}`
-                      : "Tenant ini belum memiliki kavling teralokasi; pilih kavling secara manual."}
+                      : `Tenant ini belum memiliki kavling teralokasi (${utilityLocationOptions.length} kavling tersedia).`}
                   </p>
                 </div>
               </div>
@@ -1508,7 +1602,7 @@ export default function MasterDataPage() {
             <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setUtilityModal(null)}
+                onClick={closeUtilityModal}
                 className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Batal

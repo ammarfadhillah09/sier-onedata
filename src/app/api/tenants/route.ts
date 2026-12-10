@@ -70,12 +70,15 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json<ApiResponse<TenantDTO[]>>({
-      success: true,
-      data: tenants.map(toTenantDTO),
-      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
-      error: null,
-    });
+    return NextResponse.json<ApiResponse<TenantDTO[]>>(
+      {
+        success: true,
+        data: tenants.map(toTenantDTO),
+        ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
+        error: null,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return NextResponse.json<ApiResponse<null>>(
       {
