@@ -1,7 +1,11 @@
 import type {
+  ActivateAccountRequest,
+  ActivatedAccountDTO,
+  ActivationTokenInfoDTO,
   ApiResponse,
   AuditLogDTO,
   CreateTenantRequest,
+  CreatedUserWithActivationDTO,
   CreateUserRequest,
   LocationDTO,
   OccupancyStatus,
@@ -172,8 +176,10 @@ export function getUsers(): Promise<UserDTO[]> {
   return apiFetch<UserDTO[]>("/api/users");
 }
 
-export function createUser(input: CreateUserRequest): Promise<UserDTO> {
-  return apiFetch<UserDTO>("/api/users", {
+export function createUser(
+  input: CreateUserRequest
+): Promise<CreatedUserWithActivationDTO> {
+  return apiFetch<CreatedUserWithActivationDTO>("/api/users", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -182,10 +188,27 @@ export function createUser(input: CreateUserRequest): Promise<UserDTO> {
 export function handoverPic(
   oldUserId: string,
   replacement: { email: string; full_name: string; password?: string }
-): Promise<UserDTO> {
-  return apiFetch<UserDTO>(`/api/users/${oldUserId}`, {
+): Promise<CreatedUserWithActivationDTO> {
+  return apiFetch<CreatedUserWithActivationDTO>(`/api/users/${oldUserId}`, {
     method: "PATCH",
     body: JSON.stringify({ action: "handover", ...replacement }),
+  });
+}
+
+export function verifyActivationToken(
+  token: string
+): Promise<ActivationTokenInfoDTO> {
+  return apiFetch<ActivationTokenInfoDTO>(
+    `/api/auth/activate?token=${encodeURIComponent(token)}`
+  );
+}
+
+export function activatePicAccount(
+  input: ActivateAccountRequest
+): Promise<ActivatedAccountDTO> {
+  return apiFetch<ActivatedAccountDTO>("/api/auth/activate", {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }
 

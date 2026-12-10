@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import type {
   AuditLogDTO,
+  CreatedUserWithActivationDTO,
   Division,
   LocationDTO,
   OccupancyStatus,
@@ -169,11 +170,11 @@ interface DataContextValue {
     full_name: string;
     role: Role;
     password?: string;
-  }) => Promise<UserDTO>;
+  }) => Promise<CreatedUserWithActivationDTO>;
   performPicHandover: (
     oldUserId: string,
     replacement: { email: string; full_name: string; password?: string }
-  ) => Promise<void>;
+  ) => Promise<CreatedUserWithActivationDTO>;
   toggleUserStatus: (userId: string) => Promise<void>;
 }
 
@@ -433,8 +434,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       oldUserId: string,
       replacement: { email: string; full_name: string; password?: string }
     ) => {
-      await dataService.handoverPic(oldUserId, replacement);
+      const created = await dataService.handoverPic(oldUserId, replacement);
       await refreshAll();
+      return created;
     },
     [refreshAll]
   );
