@@ -15,6 +15,8 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { BisnisAuditLogsView } from "@/components/bisnis/BisnisAuditLogsView";
+import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import {
   buildAuditLookup,
@@ -29,6 +31,16 @@ import { getRoleLabel } from "@/lib/rbac";
 import type { AuditLogDTO } from "@/types/api";
 
 export default function AuditLogsPage() {
+  const { user } = useAuth();
+
+  if (user?.role === "BISNIS") {
+    return <BisnisAuditLogsView />;
+  }
+
+  return <StandardAuditLogsPage />;
+}
+
+function StandardAuditLogsPage() {
   const { auditLogs, tenants, locations, utilities, users, validations } =
     useData();
   const [search, setSearch] = useState("");

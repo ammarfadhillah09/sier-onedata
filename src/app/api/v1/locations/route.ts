@@ -10,7 +10,12 @@ import {
   parseSearchParam,
 } from "@/lib/api-response";
 import { buildDivisionMappings } from "@/lib/mappers";
-import type { OccupancyStatus } from "@/types/api";
+import type {
+  LocationOccupancyStatus,
+  LocationWithTenants,
+  OccupancyRole,
+  OccupancyStatus,
+} from "@/types/api";
 
 const ALLOWED_OCCUPANCY_STATUSES: readonly OccupancyStatus[] = [
   "OCCUPIED",
@@ -42,19 +47,35 @@ export async function GET(req: NextRequest) {
     ...(zoneBlock
       ? { zone_block: { contains: zoneBlock, mode: "insensitive" } }
       : {}),
-    ...(tenantId ? { tenant_id: tenantId } : {}),
+    ...(tenantId
+      ? {
+          occupancies: {
+            some: { status: "ACTIVE", tenantId },
+          },
+        }
+      : {}),
     ...(search
       ? {
           OR: [
             { sier_kavling_code: { contains: search, mode: "insensitive" } },
             { zone_block: { contains: search, mode: "insensitive" } },
             {
-              tenant: {
-                is: {
-                  OR: [
-                    { sier_tenant_code: { contains: search, mode: "insensitive" } },
-                    { legal_name: { contains: search, mode: "insensitive" } },
-                  ],
+              occupancies: {
+                some: {
+                  status: "ACTIVE",
+                  tenant: {
+                    is: {
+                      OR: [
+                        {
+                          sier_tenant_code: {
+                            contains: search,
+                            mode: "insensitive",
+                          },
+                        },
+                        { legal_name: { contains: search, mode: "insensitive" } },
+                      ],
+                    },
+                  },
                 },
               },
             },
@@ -73,36 +94,80 @@ export async function GET(req: NextRequest) {
         ...(enabled ? { skip, take: limit } : {}),
         orderBy: { sier_kavling_code: "asc" },
         include: {
-          tenant: {
-            include: { code_mappings: true },
+          occupancies: {
+            where: { status: "ACTIVE" },
+            orderBy: { createdAt: "asc" },
+            include: {
+              tenant: {
+                include: { code_mappings: true },
+              },
+            },
           },
         },
       }),
     ]);
 
-    return NextResponse.json({
-      status: "success",
-      scope_isolation: "Keuangan & SDM Terisolasi",
-      total,
-      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
-      data: locations.map((loc) => ({
-        kode_kavling: loc.sier_kavling_code,
-        zona_blok: loc.zone_block,
-        luas_lahan_m2: loc.area_sqm,
-        status_okupansi: loc.occupancy_status,
-        id_tenant: loc.tenant?.sier_tenant_code ?? null,
-        nama_tenant: loc.tenant?.legal_name ?? null,
-        status_tenant: loc.tenant
-          ? loc.tenant.status === "ACTIVE"
-            ? "Aktif"
-            : "Non-Aktif"
-          : null,
-        mapping_kode_lokal: loc.tenant
-          ? buildDivisionMappings(loc.tenant.code_mappings)
-          : null,
-        terakhir_diperbarui: loc.updated_at.toISOString(),
-      })),
-    });
+    return NextResponse.json(
+      {
+        status: "success",
+        scope_isolation: "Keuangan & SDM Terisolasi",
+        total,
+        ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
+        data: locations.map((loc) => {
+          const primaryOcc = loc.occupancies[0] ?? null;
+          const primaryTenant = primaryOcc?.tenant ?? null;
+
+          const contractShape: LocationWithTenants = {
+            id: loc.id,
+            kavlingCode: loc.sier_kavling_code,
+            zone: loc.zone_block,
+            areaSqm: loc.area_sqm,
+            occupancies: loc.occupancies.map((occ) => ({
+              id: occ.id,
+              contractNumber: occ.contractNumber,
+              occupancyRole: occ.occupancyRole as OccupancyRole,
+              status: occ.status as LocationOccupancyStatus,
+              tenant: {
+                id: occ.tenant.id,
+                standardCode: occ.tenant.sier_tenant_code,
+                name: occ.tenant.legal_name,
+              },
+            })),
+          };
+
+          return {
+            ...contractShape,
+            kode_kavling: loc.sier_kavling_code,
+            zona_blok: loc.zone_block,
+            luas_lahan_m2: loc.area_sqm,
+            status_okupansi: loc.occupancy_status,
+            id_tenant: primaryTenant?.sier_tenant_code ?? null,
+            nama_tenant: primaryTenant?.legal_name ?? null,
+            status_tenant: primaryTenant
+              ? primaryTenant.status === "ACTIVE"
+                ? "Aktif"
+                : "Non-Aktif"
+              : null,
+            mapping_kode_lokal: primaryTenant
+              ? buildDivisionMappings(primaryTenant.code_mappings)
+              : null,
+            daftar_tenant: loc.occupancies.map((occ) => ({
+              id_tenant: occ.tenant.sier_tenant_code,
+              nama_tenant: occ.tenant.legal_name,
+              nomor_kontrak: occ.contractNumber,
+              peran: occ.occupancyRole,
+              status_tenant:
+                occ.tenant.status === "ACTIVE" ? "Aktif" : "Non-Aktif",
+              mapping_kode_lokal: buildDivisionMappings(
+                occ.tenant.code_mappings
+              ),
+            })),
+            terakhir_diperbarui: loc.updated_at.toISOString(),
+          };
+        }),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return gatewayError(
       "DATABASE_ERROR",

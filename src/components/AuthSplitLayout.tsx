@@ -1,17 +1,11 @@
 import React from "react";
-import { Building2, ShieldCheck } from "lucide-react";
-
-export interface AuthFeaturePill {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}
+import { SierLogoMark } from "@/components/bisnis/SierLogoMark";
 
 interface AuthSplitLayoutProps {
-  eyebrow: string;
+  eyebrow?: string;
   headline: string;
   subtitle: string;
-  pills: AuthFeaturePill[];
+  tags: string[];
   children: React.ReactNode;
 }
 
@@ -19,113 +13,79 @@ export function AuthSplitLayout({
   eyebrow,
   headline,
   subtitle,
-  pills,
+  tags,
   children,
 }: AuthSplitLayoutProps) {
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F4F7FA]">
-      {/* Left Brand Panel: desktop only (lg+) */}
-      <section className="hidden lg:flex lg:col-span-6 xl:col-span-7 bg-gradient-to-br from-[#06284F] via-[#083B70] to-[#0B4A82] text-white p-12 xl:p-14 flex-col justify-between relative overflow-hidden">
-        <svg
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
+      {/* Left Brand Panel: solid corporate navy #0F3D68 */}
+      <section className="hidden lg:flex lg:col-span-6 bg-[#0F3D68] text-white p-10 xl:p-14 flex-col justify-between relative overflow-hidden">
+        {/* Subtle flat architectural wireframe boxes matching Figma */}
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
-          xmlns="http://www.w3.org/2000/svg"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
         >
-          <defs>
-            <pattern
-              id="sier-blueprint-grid"
-              width="48"
-              height="48"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M 48 0 L 0 0 0 48"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1"
-              />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#sier-blueprint-grid)" />
-        </svg>
-
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-3.5 rounded-xl bg-white/10 border border-white/15 px-4 py-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-[#083B70]">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-base font-bold tracking-tight text-white">
-                SIER-OneData
-              </p>
-              <p className="text-xs text-sky-100/90">
-                Single Source of Truth Data Induk PT SIER
-              </p>
-            </div>
+          <div className="absolute left-12 top-24 grid grid-cols-12 gap-3 w-[340px] opacity-20">
+            <div className="col-span-8 h-24 rounded-md border border-white/40" />
+            <div className="col-span-4 h-24 rounded-md border border-white/40" />
+            <div className="col-span-12 h-16 rounded-md border border-white/40" />
           </div>
-
-          <div className="mt-10 max-w-xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-sky-200">
-              {eyebrow}
-            </p>
-            <h1 className="mt-3 text-3xl xl:text-4xl font-bold tracking-tight leading-snug text-white">
-              {headline}
-            </h1>
-            <p className="mt-4 text-base text-sky-100/90 leading-relaxed">
-              {subtitle}
-            </p>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 xl:grid-cols-3 gap-4 max-w-2xl">
-            {pills.map((pill) => (
-              <div
-                key={pill.title}
-                className="rounded-xl bg-white/10 border border-white/15 p-4 xl:p-5"
-              >
-                <div className="text-sky-200">{pill.icon}</div>
-                <p className="mt-3 text-sm font-semibold text-white">
-                  {pill.title}
-                </p>
-                <p className="mt-1.5 text-xs text-sky-100/85 leading-relaxed">
-                  {pill.description}
-                </p>
-              </div>
-            ))}
-          </div>
+          <div className="absolute left-[46%] top-0 bottom-0 border-l border-dashed border-white/15" />
         </div>
 
-        <div className="relative z-10 mt-10 pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-sky-100">
-            <ShieldCheck className="h-4 w-4 text-emerald-300 shrink-0" />
-            <span>
-              Modul Keuangan &amp; SDM Terisolasi Sesuai Kebijakan PT SIER
-            </span>
-          </div>
-          <span className="text-xs text-sky-100/85 font-medium">
+        <div className="relative z-10">
+          <SierLogoMark variant="auth" />
+        </div>
+
+        <div className="relative z-10 my-auto py-10 max-w-lg">
+          {eyebrow && (
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#93C5FD]">
+              {eyebrow}
+            </p>
+          )}
+          <h1
+            className={`${
+              eyebrow ? "mt-3" : ""
+            } text-[30px] xl:text-[34px] font-bold tracking-tight leading-[1.2] text-white`}
+          >
+            {headline}
+          </h1>
+          <p className="mt-4 text-[14px] text-white/80 leading-relaxed">
+            {subtitle}
+          </p>
+
+          {tags.length > 0 && (
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              {tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center rounded-full border border-white/25 bg-white/[0.08] px-3.5 py-1.5 text-[12px] font-medium text-white"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="relative z-10 pt-4">
+          <div className="inline-flex items-center rounded-md border border-white/20 bg-white/[0.06] px-3.5 py-2 text-[12px] text-white/80">
             &copy; 2026 PT Surabaya Industrial Estate Rungkut (Persero)
-          </span>
+          </div>
         </div>
       </section>
 
-      {/* Form column: always visible. On <lg it shows a compact brand header */}
-      <section className="lg:col-span-6 xl:col-span-5 flex flex-col items-center justify-start sm:justify-center gap-5 px-4 py-6 sm:p-10 lg:p-12">
-        <div className="lg:hidden w-full max-w-lg flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#083B70] to-[#0B4A82] px-4 py-3 text-white">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#083B70]">
-            <Building2 className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold tracking-tight">SIER-OneData</p>
-            <p className="text-xs text-sky-100/90 truncate">
-              Single Source of Truth Data Induk PT SIER
-            </p>
-          </div>
+      {/* Right Form Panel */}
+      <section className="lg:col-span-6 flex flex-col items-center justify-start sm:justify-center gap-5 px-4 py-8 sm:p-10 bg-[#F8FAFC]">
+        <div className="lg:hidden w-full max-w-[440px] rounded-lg bg-[#0F3D68] px-4 py-3.5">
+          <SierLogoMark variant="auth" />
         </div>
 
-        <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-8">
+        <div className="w-full max-w-[440px] bg-white rounded-lg border border-[#E2E8F0] p-6 sm:p-8">
           {children}
         </div>
 
-        <p className="lg:hidden w-full max-w-lg text-center text-xs text-slate-600 leading-relaxed">
+        <p className="lg:hidden w-full max-w-[440px] text-center text-[12px] text-[#64748B]">
           &copy; 2026 PT Surabaya Industrial Estate Rungkut (Persero)
         </p>
       </section>

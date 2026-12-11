@@ -31,14 +31,22 @@ export async function GET(req: NextRequest) {
 
   const search = parseSearchParam(searchParams);
   const tenantId = searchParams.get("tenant_id")?.trim() || undefined;
-  const sierTenantCode = searchParams.get("sier_tenant_code")?.trim() || undefined;
+  const sierTenantCode =
+    searchParams.get("sier_tenant_code")?.trim() || undefined;
   const localCode = searchParams.get("local_code")?.trim() || undefined;
+  const kavlingCode = searchParams.get("kavling_code")?.trim() || undefined;
 
-  const where: Prisma.CodeMappingWhereInput = {
-    ...(divisionParam.value ? { division: divisionParam.value } : {}),
-    ...(tenantId ? { tenant_id: tenantId } : {}),
-    ...(localCode
-      ? { local_code: { contains: localCode, mode: "insensitive" } }
+  const where: Prisma.LocationOccupancyWhereInput = {
+    status: "ACTIVE",
+    ...(tenantId ? { tenantId } : {}),
+    ...(kavlingCode
+      ? {
+          location: {
+            is: {
+              sier_kavling_code: { equals: kavlingCode, mode: "insensitive" },
+            },
+          },
+        }
       : {}),
     ...(sierTenantCode
       ? {
@@ -49,17 +57,74 @@ export async function GET(req: NextRequest) {
           },
         }
       : {}),
+    ...(divisionParam.value || localCode
+      ? {
+          tenant: {
+            is: {
+              code_mappings: {
+                some: {
+                  ...(divisionParam.value
+                    ? { division: divisionParam.value }
+                    : {}),
+                  ...(localCode
+                    ? { local_code: { contains: localCode, mode: "insensitive" } }
+                    : {}),
+                },
+              },
+            },
+          },
+        }
+      : {}),
     ...(search
       ? {
           OR: [
-            { local_code: { contains: search, mode: "insensitive" } },
-            { local_name_alias: { contains: search, mode: "insensitive" } },
+            { contractNumber: { contains: search, mode: "insensitive" } },
+            {
+              location: {
+                is: {
+                  OR: [
+                    {
+                      sier_kavling_code: {
+                        contains: search,
+                        mode: "insensitive",
+                      },
+                    },
+                    { zone_block: { contains: search, mode: "insensitive" } },
+                  ],
+                },
+              },
+            },
             {
               tenant: {
                 is: {
                   OR: [
-                    { sier_tenant_code: { contains: search, mode: "insensitive" } },
+                    {
+                      sier_tenant_code: {
+                        contains: search,
+                        mode: "insensitive",
+                      },
+                    },
                     { legal_name: { contains: search, mode: "insensitive" } },
+                    {
+                      code_mappings: {
+                        some: {
+                          OR: [
+                            {
+                              local_code: {
+                                contains: search,
+                                mode: "insensitive",
+                              },
+                            },
+                            {
+                              local_name_alias: {
+                                contains: search,
+                                mode: "insensitive",
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
                   ],
                 },
               },
@@ -72,16 +137,19 @@ export async function GET(req: NextRequest) {
   try {
     const { enabled, page, limit, skip } = pagination.value;
 
-    const [total, mappings] = await Promise.all([
-      prisma.codeMapping.count({ where }),
-      prisma.codeMapping.findMany({
+    const [total, occupancies] = await Promise.all([
+      prisma.locationOccupancy.count({ where }),
+      prisma.locationOccupancy.findMany({
         where,
         ...(enabled ? { skip, take: limit } : {}),
-        orderBy: [{ division: "asc" }, { local_code: "asc" }],
+        orderBy: [
+          { location: { sier_kavling_code: "asc" } },
+          { createdAt: "asc" },
+        ],
         include: {
+          location: true,
           tenant: {
             include: {
-              locations: { orderBy: { sier_kavling_code: "asc" } },
               code_mappings: true,
             },
           },
@@ -89,22 +157,30 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json({
-      status: "success",
-      scope_isolation: "Keuangan & SDM Terisolasi",
-      total,
-      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
-      data: mappings.map((m) => ({
-        kode_lokal: m.local_code,
-        divisi_asal: m.division,
-        alias_lama: m.local_name_alias,
-        id_tenant: m.tenant.sier_tenant_code,
-        nama_tenant_baku: m.tenant.legal_name,
-        kode_kavling: m.tenant.locations[0]?.sier_kavling_code ?? null,
-        mapping_kode_lokal: buildDivisionMappings(m.tenant.code_mappings),
-        terakhir_diperbarui: m.tenant.updated_at.toISOString(),
-      })),
-    });
+    return NextResponse.json(
+      {
+        status: "success",
+        scope_isolation: "Keuangan & SDM Terisolasi",
+        total,
+        ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
+        data: occupancies.map((occ) => ({
+          id: occ.id,
+          kavlingCode: occ.location.sier_kavling_code,
+          standardCode: occ.tenant.sier_tenant_code,
+          contractNumber: occ.contractNumber,
+          occupancyRole: occ.occupancyRole,
+          status: occ.status,
+          zone: occ.location.zone_block,
+          areaSqm: occ.location.area_sqm,
+          id_tenant: occ.tenant.sier_tenant_code,
+          nama_tenant_baku: occ.tenant.legal_name,
+          kode_kavling: occ.location.sier_kavling_code,
+          mapping_kode_lokal: buildDivisionMappings(occ.tenant.code_mappings),
+          terakhir_diperbarui: occ.updatedAt.toISOString(),
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return gatewayError(
       "DATABASE_ERROR",

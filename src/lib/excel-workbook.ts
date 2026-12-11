@@ -30,17 +30,23 @@ export function computeExportStats(
 ): DashboardStats {
   const totalActiveTenants = tenants.filter((t) => t.status === "ACTIVE").length;
   const totalKavlings = locations.length;
-  const occupiedKavlings = locations.filter(
-    (l) => l.occupancy_status === "OCCUPIED"
-  ).length;
+  const occupiedKavlings = locations.filter((l) => {
+    const activeOccs = (l.occupancies ?? []).filter(
+      (o) => o.status === "ACTIVE"
+    );
+    return l.occupancies ? activeOccs.length > 0 : l.occupancy_status === "OCCUPIED";
+  }).length;
   const reservedKavlings = locations.filter(
     (l) => l.occupancy_status === "RESERVED"
   ).length;
-  const vacantKavlings = locations.filter(
-    (l) => l.occupancy_status === "VACANT"
-  ).length;
+  const vacantKavlings = Math.max(
+    0,
+    totalKavlings - occupiedKavlings - reservedKavlings
+  );
   const occupancyRate =
-    totalKavlings > 0 ? Math.round((occupiedKavlings / totalKavlings) * 100) : 0;
+    totalKavlings > 0
+      ? Math.min(100, Math.round((occupiedKavlings / totalKavlings) * 100))
+      : 0;
 
   const pendingValidations = validations.filter((v) => v.status === "PENDING");
   const activeConflicts = pendingValidations.map((v) => {
@@ -168,13 +174,27 @@ export function buildDashboardExcelWorkbook(
 
   // Sheet 2: Master Tenant (No Keuangan / SDM columns)
   const tenantRows = tenants.map((t) => {
-    const loc = locations.find((l) => l.tenant_id === t.id);
+    const linkedLocations =
+      t.locations && t.locations.length > 0
+        ? t.locations
+        : locations.filter(
+            (l) =>
+              l.tenant_ids?.includes(t.id) ||
+              l.tenant_id === t.id ||
+              (l.tenants ?? []).some((lt) => lt.id === t.id)
+          );
+    const kavlingDisplay =
+      linkedLocations.length > 0
+        ? Array.from(
+            new Set(linkedLocations.map((l) => l.sier_kavling_code))
+          ).join(", ")
+        : "-";
     return {
       "ID Tenant Induk": t.sier_tenant_code,
       "Nama Perusahaan Baku": t.legal_name,
       "NIB / NPWP": t.nib_npwp ?? "-",
       "Sektor Industri": t.industry_sector,
-      "Kode Kavling Baku": loc?.sier_kavling_code ?? "-",
+      "Kode Kavling Baku": kavlingDisplay,
       "Kode Lokal Bisnis": getLocalCode(t, "BISNIS"),
       "Kode Lokal Aset": getLocalCode(t, "ASET"),
       "Kode Lokal Utilitas": getLocalCode(t, "UTILITAS"),
@@ -196,14 +216,28 @@ export function buildDashboardExcelWorkbook(
   XLSX.utils.book_append_sheet(wb, tenantSheet, "Master Tenant");
 
   // Sheet 3: Master Lokasi Kavling
-  const locationRows = locations.map((l) => ({
-    "Kode Kavling Baku": l.sier_kavling_code,
-    "Zona / Blok": l.zone_block,
-    "Luas Lahan (m2)": l.area_sqm,
-    "Status Okupansi": l.occupancy_status,
-    "ID Tenant": l.tenant?.sier_tenant_code ?? "-",
-    "Nama Tenant": l.tenant?.legal_name ?? "Kosong / Tersedia",
-  }));
+  const locationRows = locations.map((l) => {
+    const linkedTenants =
+      l.tenants && l.tenants.length > 0
+        ? l.tenants
+        : l.tenant
+          ? [l.tenant]
+          : [];
+    return {
+      "Kode Kavling Baku": l.sier_kavling_code,
+      "Zona / Blok": l.zone_block,
+      "Luas Lahan (m2)": l.area_sqm,
+      "Status Okupansi": l.occupancy_status,
+      "ID Tenant":
+        linkedTenants.length > 0
+          ? linkedTenants.map((t) => t.sier_tenant_code).join(", ")
+          : "-",
+      "Nama Tenant":
+        linkedTenants.length > 0
+          ? linkedTenants.map((t) => t.legal_name).join(", ")
+          : "Kosong / Tersedia",
+    };
+  });
   const locationSheet = XLSX.utils.json_to_sheet(locationRows);
   locationSheet["!cols"] = [
     { wch: 18 },

@@ -39,7 +39,11 @@ export async function GET(req: NextRequest) {
       const location = await prisma.location.findUnique({
         where: { sier_kavling_code: kavling },
         include: {
-          tenant: true,
+          occupancies: {
+            where: { status: "ACTIVE" },
+            orderBy: { createdAt: "asc" },
+            include: { tenant: true },
+          },
           utility_records: {
             where: {
               ...(utilityTypeParam.value
@@ -48,6 +52,14 @@ export async function GET(req: NextRequest) {
               ...(billingPeriod ? { billing_period: billingPeriod } : {}),
             },
             orderBy: { billing_period: "desc" },
+            include: {
+              tenant: {
+                select: {
+                  sier_tenant_code: true,
+                  legal_name: true,
+                },
+              },
+            },
           },
         },
       });
@@ -60,22 +72,35 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      return NextResponse.json({
-        status: "success",
-        data: {
-          kode_kavling: location.sier_kavling_code,
-          zona_blok: location.zone_block,
-          id_tenant: location.tenant?.sier_tenant_code ?? null,
-          nama_tenant: location.tenant?.legal_name ?? null,
-          layanan_utilitas: location.utility_records.map((u) => ({
-            jenis_layanan: u.utility_type,
-            nomor_meter: u.meter_number,
-            pemakaian_bulanan: u.monthly_usage,
-            periode: u.billing_period,
-          })),
-          terakhir_diperbarui: location.updated_at.toISOString(),
+      const primaryTenant = location.occupancies[0]?.tenant ?? null;
+
+      return NextResponse.json(
+        {
+          status: "success",
+          data: {
+            kode_kavling: location.sier_kavling_code,
+            zona_blok: location.zone_block,
+            id_tenant: primaryTenant?.sier_tenant_code ?? null,
+            nama_tenant: primaryTenant?.legal_name ?? null,
+            daftar_tenant: location.occupancies.map((occ) => ({
+              id_tenant: occ.tenant.sier_tenant_code,
+              nama_tenant: occ.tenant.legal_name,
+              nomor_kontrak: occ.contractNumber,
+              peran: occ.occupancyRole,
+            })),
+            layanan_utilitas: location.utility_records.map((u) => ({
+              id_tenant: u.tenant.sier_tenant_code,
+              nama_tenant: u.tenant.legal_name,
+              jenis_layanan: u.utility_type,
+              nomor_meter: u.meter_number,
+              pemakaian_bulanan: u.monthly_usage,
+              periode: u.billing_period,
+            })),
+            terakhir_diperbarui: location.updated_at.toISOString(),
+          },
         },
-      });
+        { headers: { "Cache-Control": "no-store" } }
+      );
     } catch (err) {
       return gatewayError(
         "DATABASE_ERROR",
@@ -148,24 +173,27 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    return NextResponse.json({
-      status: "success",
-      scope_isolation: "Keuangan & SDM Terisolasi",
-      total,
-      ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
-      data: records.map((u) => ({
-        id_utilitas: u.id,
-        jenis_layanan: u.utility_type,
-        nomor_meter: u.meter_number,
-        pemakaian_bulanan: u.monthly_usage,
-        periode: u.billing_period,
-        id_tenant: u.tenant.sier_tenant_code,
-        nama_tenant: u.tenant.legal_name,
-        kode_kavling: u.location.sier_kavling_code,
-        zona_blok: u.location.zone_block,
-        terakhir_diperbarui: u.updated_at.toISOString(),
-      })),
-    });
+    return NextResponse.json(
+      {
+        status: "success",
+        scope_isolation: "Keuangan & SDM Terisolasi",
+        total,
+        ...(enabled ? { meta: buildPaginationMeta(total, page, limit) } : {}),
+        data: records.map((u) => ({
+          id_utilitas: u.id,
+          jenis_layanan: u.utility_type,
+          nomor_meter: u.meter_number,
+          pemakaian_bulanan: u.monthly_usage,
+          periode: u.billing_period,
+          id_tenant: u.tenant.sier_tenant_code,
+          nama_tenant: u.tenant.legal_name,
+          kode_kavling: u.location.sier_kavling_code,
+          zona_blok: u.location.zone_block,
+          terakhir_diperbarui: u.updated_at.toISOString(),
+        })),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return gatewayError(
       "DATABASE_ERROR",

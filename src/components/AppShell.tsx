@@ -18,10 +18,12 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { BisnisAppShell } from "@/components/bisnis/BisnisAppShell";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { ROLE_META, canAccessGovernance } from "@/lib/rbac";
+import type { UserDTO } from "@/types/api";
 
 const NAV_ITEMS = [
   {
@@ -73,29 +75,14 @@ function getInitials(name: string): string {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const router = useRouter();
-  const { user, isReady, logout } = useAuth();
-  const { dashboardStats, stagingRows, loading, refreshAll } = useData();
-  const { customTrail } = useBreadcrumb();
-
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const { user, isReady } = useAuth();
 
   useEffect(() => {
     if (isReady && !user) {
       router.replace("/login");
     }
   }, [isReady, user, router]);
-
-  // Close drawer with Escape key
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
 
   if (!isReady || !user) {
     return (
@@ -109,6 +96,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  if (user.role === "BISNIS") {
+    return <BisnisAppShell user={user}>{children}</BisnisAppShell>;
+  }
+
+  return <StandardAppShell user={user}>{children}</StandardAppShell>;
+}
+
+function StandardAppShell({
+  user,
+  children,
+}: {
+  user: UserDTO;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { logout } = useAuth();
+  const { dashboardStats, stagingRows, loading, refreshAll } = useData();
+  const { customTrail } = useBreadcrumb();
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Close drawer with Escape key
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   const roleMeta = ROLE_META[user.role];
   const stagingConflictCount = stagingRows.filter(

@@ -106,7 +106,30 @@ export async function GET(req: NextRequest) {
           where: tenantWhere,
           orderBy: { sier_tenant_code: "asc" },
           include: {
-            locations: true,
+            occupancies: {
+              where: { status: "ACTIVE" },
+              orderBy: { createdAt: "asc" },
+              include: {
+                location: {
+                  include: {
+                    occupancies: {
+                      where: { status: "ACTIVE" },
+                      orderBy: { createdAt: "asc" },
+                      include: {
+                        tenant: {
+                          select: {
+                            id: true,
+                            sier_tenant_code: true,
+                            legal_name: true,
+                            status: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
             code_mappings: true,
             utility_records: true,
           },
@@ -115,12 +138,18 @@ export async function GET(req: NextRequest) {
           where: locationWhere,
           orderBy: { sier_kavling_code: "asc" },
           include: {
-            tenant: {
-              select: {
-                id: true,
-                sier_tenant_code: true,
-                legal_name: true,
-                status: true,
+            occupancies: {
+              where: { status: "ACTIVE" },
+              orderBy: { createdAt: "asc" },
+              include: {
+                tenant: {
+                  select: {
+                    id: true,
+                    sier_tenant_code: true,
+                    legal_name: true,
+                    status: true,
+                  },
+                },
               },
             },
           },

@@ -10,13 +10,14 @@ import React, {
 } from "react";
 import type {
   AuditLogDTO,
+  CreateLocationRequest,
   CreatedUserWithActivationDTO,
   Division,
   LocationDTO,
-  OccupancyStatus,
   Role,
   TenantDTO,
   TenantStatus,
+  UpdateLocationRequest,
   UserDTO,
   UtilityRecordDTO,
   UtilityType,
@@ -113,6 +114,8 @@ interface DataContextValue {
     industry_sector: string;
     status?: TenantStatus;
     local_code_bisnis?: string;
+    location_ids?: string[];
+    contract_number?: string;
   }) => Promise<TenantDTO>;
   editTenant: (
     id: string,
@@ -123,23 +126,10 @@ interface DataContextValue {
       status?: TenantStatus;
     }
   ) => Promise<TenantDTO>;
-  addLocation: (input: {
-    sier_kavling_code: string;
-    zone_block: string;
-    area_sqm: number;
-    occupancy_status: OccupancyStatus;
-    tenant_id?: string | null;
-    local_code_aset?: string | null;
-  }) => Promise<LocationDTO>;
+  addLocation: (input: CreateLocationRequest) => Promise<LocationDTO>;
   editLocation: (
     id: string,
-    input: {
-      zone_block?: string;
-      area_sqm?: number;
-      occupancy_status?: OccupancyStatus;
-      tenant_id?: string | null;
-      local_code_aset?: string | null;
-    }
+    input: UpdateLocationRequest
   ) => Promise<LocationDTO>;
   addUtility: (input: {
     tenant_id: string;
@@ -168,6 +158,14 @@ interface DataContextValue {
     status: "APPROVED" | "REJECTED",
     note?: string,
     resolvedKavling?: string
+  ) => Promise<void>;
+  resolveMultiTenantConflict: (
+    id: string,
+    input: {
+      action: "APPROVE_MULTI_TENANT" | "REJECT_CONFLICT";
+      contractNumber?: string;
+      resolutionNote?: string;
+    }
   ) => Promise<void>;
   addUserAccount: (input: {
     email: string;
@@ -303,6 +301,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       industry_sector: string;
       status?: TenantStatus;
       local_code_bisnis?: string;
+      location_ids?: string[];
+      contract_number?: string;
     }) => {
       const created = await dataService.createTenant(input);
       await refreshAll();
@@ -329,14 +329,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addLocation = useCallback(
-    async (input: {
-      sier_kavling_code: string;
-      zone_block: string;
-      area_sqm: number;
-      occupancy_status: OccupancyStatus;
-      tenant_id?: string | null;
-      local_code_aset?: string | null;
-    }) => {
+    async (input: CreateLocationRequest) => {
       const created = await dataService.createLocation(input);
       await refreshAll();
       return created;
@@ -345,16 +338,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const editLocation = useCallback(
-    async (
-      id: string,
-      input: {
-        zone_block?: string;
-        area_sqm?: number;
-        occupancy_status?: OccupancyStatus;
-        tenant_id?: string | null;
-        local_code_aset?: string | null;
-      }
-    ) => {
+    async (id: string, input: UpdateLocationRequest) => {
       const updated = await dataService.updateLocation(id, input);
       await refreshAll();
       return updated;
@@ -423,6 +407,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [refreshAll]
   );
 
+  const resolveMultiTenantConflict = useCallback(
+    async (
+      id: string,
+      input: {
+        action: "APPROVE_MULTI_TENANT" | "REJECT_CONFLICT";
+        contractNumber?: string;
+        resolutionNote?: string;
+      }
+    ) => {
+      await dataService.reviewValidation(id, input);
+      await refreshAll();
+    },
+    [refreshAll]
+  );
+
   const addUserAccount = useCallback(
     async (input: {
       email: string;
@@ -482,18 +481,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       (t) => t.status === "ACTIVE"
     ).length;
     const totalKavlings = activeLocationsList.length;
-    const occupiedKavlings = activeLocationsList.filter(
-      (l) => l.occupancy_status === "OCCUPIED"
-    ).length;
+    const occupiedKavlings = activeLocationsList.filter((l) => {
+      if (Array.isArray(l.occupancies)) {
+        return l.occupancies.some((o) => o.status === "ACTIVE");
+      }
+      return l.occupancy_status === "OCCUPIED";
+    }).length;
     const reservedKavlings = activeLocationsList.filter(
       (l) => l.occupancy_status === "RESERVED"
     ).length;
-    const vacantKavlings = activeLocationsList.filter(
-      (l) => l.occupancy_status === "VACANT"
-    ).length;
+    const vacantKavlings = Math.max(
+      0,
+      totalKavlings - occupiedKavlings - reservedKavlings
+    );
     const occupancyRate =
       totalKavlings > 0
-        ? Math.round((occupiedKavlings / totalKavlings) * 100)
+        ? Math.min(100, Math.round((occupiedKavlings / totalKavlings) * 100))
         : 0;
 
     const pendingDbValidations = activeValidationsList.filter(
@@ -610,6 +613,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         editUtility,
         commitStagingToMaster,
         reviewValidationGate,
+        resolveMultiTenantConflict,
         addUserAccount,
         performPicHandover,
         toggleUserStatus,

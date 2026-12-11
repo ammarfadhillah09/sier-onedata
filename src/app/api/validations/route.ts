@@ -14,6 +14,19 @@ import { toValidationGateDTO } from "@/lib/mappers";
 import type { ApiResponse, ValidationGateDTO } from "@/types/api";
 import type { ValidatedStagingRow } from "@/types/frontend";
 
+function readPayloadString(
+  payload: Record<string, unknown>,
+  keys: string[]
+): string | undefined {
+  for (const key of keys) {
+    const val = payload[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
@@ -94,6 +107,7 @@ export async function POST(req: NextRequest) {
         }
 
         let tenantCounter = await tx.tenant.count();
+        let multiTenantQueued = 0;
 
         for (const [, groupRows] of byKey.entries()) {
           const first = groupRows[0];
@@ -156,24 +170,91 @@ export async function POST(req: NextRequest) {
           }
 
           if (kavCode) {
-            await tx.location.upsert({
+            const loc = await tx.location.upsert({
               where: { sier_kavling_code: kavCode },
-              update: {
-                tenant_id: tenant.id,
-                occupancy_status: OccupancyStatus.OCCUPIED,
-              },
+              update: {},
               create: {
                 sier_kavling_code: kavCode,
                 zone_block: "Kawasan Industri SIER",
                 area_sqm: 4500,
                 occupancy_status: OccupancyStatus.OCCUPIED,
-                tenant_id: tenant.id,
               },
             });
+
+            const activeOnLoc = await tx.locationOccupancy.findMany({
+              where: { locationId: loc.id, status: "ACTIVE" },
+              include: {
+                tenant: {
+                  select: { id: true, sier_tenant_code: true, legal_name: true },
+                },
+              },
+            });
+
+            const contractNum = `KTR-${new Date().getFullYear()}-${tenant.sier_tenant_code.slice(-3)}-${kavCode}`;
+
+            // Check 1: Exact duplicate (locationId + tenantId + contractNumber)
+            const exactDup = activeOnLoc.find(
+              (o) =>
+                o.tenantId === tenant!.id &&
+                o.contractNumber.toLowerCase() === contractNum.toLowerCase()
+            );
+
+            if (exactDup) {
+              // Already recorded with exact contract; skip silently in batch
+              continue;
+            }
+
+            // Check 2: Kavling occupied by a different tenant -> route to MULTI_TENANT_KAVLING gate
+            const otherActive = activeOnLoc.find(
+              (o) => o.tenantId !== tenant!.id
+            );
+
+            if (otherActive) {
+              multiTenantQueued++;
+              await tx.validationGate.create({
+                data: {
+                  submitted_by: auth.user.id,
+                  source_division: auth.user.role as Role,
+                  payload_json: {
+                    location_id: loc.id,
+                    sier_kavling_code: kavCode,
+                    existing_tenant_id: otherActive.tenant.id,
+                    existing_tenant_code: otherActive.tenant.sier_tenant_code,
+                    existing_tenant_name: otherActive.tenant.legal_name,
+                    tenant_id: tenant.id,
+                    proposed_tenant_code: tenant.sier_tenant_code,
+                    proposed_tenant_name: tenant.legal_name,
+                    contract_number: contractNum,
+                    local_code: first.kodeLokal,
+                  } as unknown as Prisma.InputJsonObject,
+                  conflict_type: ConflictType.MULTI_TENANT_KAVLING,
+                  conflict_detail: `Kavling ${kavCode} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${tenant.legal_name}.`,
+                  status: ValidationStatus.PENDING,
+                },
+              });
+            } else {
+              const tenantActiveCount = await tx.locationOccupancy.count({
+                where: { tenantId: tenant.id, status: "ACTIVE" },
+              });
+              await tx.locationOccupancy.create({
+                data: {
+                  locationId: loc.id,
+                  tenantId: tenant.id,
+                  contractNumber: contractNum,
+                  occupancyRole: tenantActiveCount > 0 ? "EXPANSION" : "PRIMARY",
+                  status: "ACTIVE",
+                  startDate: new Date(),
+                },
+              });
+              await tx.location.update({
+                where: { id: loc.id },
+                data: { occupancy_status: OccupancyStatus.OCCUPIED },
+              });
+            }
           }
         }
 
-        // Persist conflict rows as PENDING ValidationGate entries
+        // Persist cross-division conflict rows as PENDING ValidationGate entries
         const conflictByKey = new Map<string, ValidatedStagingRow[]>();
         for (const r of conflictRows) {
           const list = conflictByKey.get(r.canonicalKey) ?? [];
@@ -193,6 +274,7 @@ export async function POST(req: NextRequest) {
               payload_json: {
                 sier_tenant_code: sample.suggestedTenantCode,
                 legal_name: sample.suggestedName,
+                sier_kavling_code: sample.resolvedKavling,
                 peers: sample.conflictPeers ?? [],
               } as unknown as Prisma.InputJsonObject,
               conflict_type: ConflictType.DOUBLE_KAVLING,
@@ -209,19 +291,22 @@ export async function POST(req: NextRequest) {
           entity_id: `BATCH-${new Date().toISOString().slice(0, 10)}`,
           before_json: {
             total_baris_staging: rows.length,
-            konflik_ditahan: conflictRows.length,
+            konflik_ditahan: conflictRows.length + multiTenantQueued,
           },
           after_json: {
             baris_valid_disimpan: validRows.length,
             entitas_induk_terkonsolidasi: byKey.size,
+            multi_tenant_pending: multiTenantQueued,
             status:
-              conflictRows.length === 0 ? "ALL_CLEAN_SSOT" : "PARTIAL_COMMIT",
+              conflictRows.length === 0 && multiTenantQueued === 0
+                ? "ALL_CLEAN_SSOT"
+                : "PARTIAL_COMMIT",
           },
         });
 
         return {
           committedCount: validRows.length,
-          skippedConflicts: conflictRows.length,
+          skippedConflicts: conflictRows.length + multiTenantQueued,
         };
       });
 
@@ -250,7 +335,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Single validation submission
+  // Single validation submission with Check 1 (DUPLICATE_ENTRY) & Check 2 (MULTI_TENANT_KAVLING)
   if (!body.payload_json) {
     return NextResponse.json<ApiResponse<null>>(
       {
@@ -266,13 +351,134 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const payload = { ...body.payload_json };
+    const locationIdParam = readPayloadString(payload, ["location_id"]);
+    const kavCodeParam = readPayloadString(payload, [
+      "sier_kavling_code",
+      "kode_kavling",
+    ])?.toUpperCase();
+    const tenantIdParam = readPayloadString(payload, ["tenant_id"]);
+    const tenantCodeParam = readPayloadString(payload, [
+      "proposed_tenant_code",
+      "sier_tenant_code",
+    ]);
+    const contractNumberParam = readPayloadString(payload, [
+      "contractNumber",
+      "contract_number",
+    ]);
+
+    const targetLoc = locationIdParam
+      ? await prisma.location.findUnique({
+          where: { id: locationIdParam },
+          include: {
+            occupancies: {
+              where: { status: "ACTIVE" },
+              include: {
+                tenant: {
+                  select: {
+                    id: true,
+                    sier_tenant_code: true,
+                    legal_name: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+      : kavCodeParam
+        ? await prisma.location.findUnique({
+            where: { sier_kavling_code: kavCodeParam },
+            include: {
+              occupancies: {
+                where: { status: "ACTIVE" },
+                include: {
+                  tenant: {
+                    select: {
+                      id: true,
+                      sier_tenant_code: true,
+                      legal_name: true,
+                    },
+                  },
+                },
+              },
+            },
+          })
+        : null;
+
+    const targetTenant = tenantIdParam
+      ? await prisma.tenant.findUnique({ where: { id: tenantIdParam } })
+      : tenantCodeParam
+        ? await prisma.tenant.findUnique({
+            where: { sier_tenant_code: tenantCodeParam },
+          })
+        : null;
+
+    let derivedConflictType: ConflictType =
+      body.conflict_type ?? ConflictType.NONE;
+    let derivedDetail: string | null = body.conflict_detail ?? null;
+
+    if (targetLoc) {
+      // Check 1: Identical active (locationId + tenantId + contractNumber) -> DUPLICATE_ENTRY
+      if (targetTenant && contractNumberParam) {
+        const duplicate = targetLoc.occupancies.find(
+          (o) =>
+            o.tenantId === targetTenant.id &&
+            o.contractNumber.toLowerCase() ===
+              contractNumberParam.toLowerCase()
+        );
+        if (duplicate) {
+          return NextResponse.json<ApiResponse<null>>(
+            {
+              success: false,
+              data: null,
+              error: {
+                code: "DUPLICATE_ENTRY",
+                message: `DUPLICATE_ENTRY: Kombinasi kavling ${targetLoc.sier_kavling_code}, tenant ${targetTenant.sier_tenant_code}, dan kontrak ${contractNumberParam} sudah tercatat aktif.`,
+              },
+            },
+            { status: 409 }
+          );
+        }
+      }
+
+      // Check 2: Location occupied by another active tenant -> queue as MULTI_TENANT_KAVLING
+      const otherActive = targetLoc.occupancies.find((o) =>
+        targetTenant ? o.tenantId !== targetTenant.id : true
+      );
+      if (otherActive && derivedConflictType === ConflictType.NONE) {
+        const proposedName =
+          targetTenant?.legal_name ??
+          readPayloadString(payload, [
+            "proposed_tenant_name",
+            "legal_name",
+            "nama_tenant",
+          ]) ??
+          "Tenant Baru";
+
+        derivedConflictType = ConflictType.MULTI_TENANT_KAVLING;
+        derivedDetail =
+          derivedDetail ??
+          `Kavling ${targetLoc.sier_kavling_code} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${proposedName}.`;
+        payload.location_id = targetLoc.id;
+        payload.sier_kavling_code = targetLoc.sier_kavling_code;
+        payload.existing_tenant_id = otherActive.tenant.id;
+        payload.existing_tenant_code = otherActive.tenant.sier_tenant_code;
+        payload.existing_tenant_name = otherActive.tenant.legal_name;
+        if (targetTenant) {
+          payload.tenant_id = targetTenant.id;
+          payload.proposed_tenant_code = targetTenant.sier_tenant_code;
+          payload.proposed_tenant_name = targetTenant.legal_name;
+        }
+      }
+    }
+
     const created = await prisma.validationGate.create({
       data: {
         submitted_by: auth.user.id,
         source_division: auth.user.role as Role,
-        payload_json: body.payload_json as Prisma.InputJsonObject,
-        conflict_type: body.conflict_type ?? ConflictType.NONE,
-        conflict_detail: body.conflict_detail ?? null,
+        payload_json: payload as Prisma.InputJsonObject,
+        conflict_type: derivedConflictType,
+        conflict_detail: derivedDetail,
         status: ValidationStatus.PENDING,
       },
       include: {

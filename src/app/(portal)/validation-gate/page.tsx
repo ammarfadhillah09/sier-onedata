@@ -16,6 +16,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { BisnisValidationGateView } from "@/components/bisnis/BisnisValidationGateView";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { canCommitValidation } from "@/lib/rbac";
@@ -32,6 +33,16 @@ import type { ValidatedStagingRow } from "@/types/frontend";
 type FilterMode = "ALL" | "VALID" | "NEEDS_FIX";
 
 export default function ValidationGatePage() {
+  const { user } = useAuth();
+
+  if (user?.role === "BISNIS") {
+    return <BisnisValidationGateView />;
+  }
+
+  return <StandardValidationGatePage />;
+}
+
+function StandardValidationGatePage() {
   const { user } = useAuth();
   const {
     tenants,

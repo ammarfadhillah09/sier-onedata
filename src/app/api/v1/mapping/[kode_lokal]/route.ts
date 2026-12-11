@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyGatewayApiKey } from "@/lib/auth";
+import { buildDivisionMappings } from "@/lib/mappers";
 
 export async function GET(
   req: NextRequest,
@@ -20,7 +21,11 @@ export async function GET(
       include: {
         tenant: {
           include: {
-            locations: true,
+            occupancies: {
+              where: { status: "ACTIVE" },
+              orderBy: { createdAt: "asc" },
+              include: { location: true },
+            },
             code_mappings: true,
           },
         },
@@ -38,28 +43,34 @@ export async function GET(
       );
     }
 
-    const mappings: Record<string, string> = {
-      bisnis: "-",
-      aset: "-",
-      utilitas: "-",
-    };
-    for (const m of mapping.tenant.code_mappings) {
-      mappings[m.division.toLowerCase()] = m.local_code;
-    }
-
-    return NextResponse.json({
-      status: "success",
-      data: {
-        kode_lokal_dicari: mapping.local_code,
-        divisi_asal: mapping.division,
-        alias_lama: mapping.local_name_alias,
-        id_tenant: mapping.tenant.sier_tenant_code,
-        nama_tenant_baku: mapping.tenant.legal_name,
-        kode_kavling: mapping.tenant.locations[0]?.sier_kavling_code ?? null,
-        mapping_kode_lokal: mappings,
-        terakhir_diperbarui: mapping.tenant.updated_at.toISOString(),
+    return NextResponse.json(
+      {
+        status: "success",
+        data: {
+          kode_lokal_dicari: mapping.local_code,
+          divisi_asal: mapping.division,
+          alias_lama: mapping.local_name_alias,
+          id_tenant: mapping.tenant.sier_tenant_code,
+          standardCode: mapping.tenant.sier_tenant_code,
+          nama_tenant_baku: mapping.tenant.legal_name,
+          kode_kavling:
+            mapping.tenant.occupancies[0]?.location.sier_kavling_code ?? null,
+          daftar_kavling: mapping.tenant.occupancies.map(
+            (o) => o.location.sier_kavling_code
+          ),
+          occupancies: mapping.tenant.occupancies.map((occ) => ({
+            id: occ.id,
+            kavlingCode: occ.location.sier_kavling_code,
+            contractNumber: occ.contractNumber,
+            occupancyRole: occ.occupancyRole,
+            status: occ.status,
+          })),
+          mapping_kode_lokal: buildDivisionMappings(mapping.tenant.code_mappings),
+          terakhir_diperbarui: mapping.tenant.updated_at.toISOString(),
+        },
       },
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     return NextResponse.json(
       {

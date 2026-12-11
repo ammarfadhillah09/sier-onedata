@@ -181,6 +181,24 @@ export async function POST(req: NextRequest) {
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      const [tenantExists, locationExists] = await Promise.all([
+        tx.tenant.findUnique({
+          where: { id: body.tenant_id },
+          select: { id: true },
+        }),
+        tx.location.findUnique({
+          where: { id: body.location_id },
+          select: { id: true },
+        }),
+      ]);
+
+      if (!tenantExists) {
+        throw new Error("Tenant tidak ditemukan di Master Tenant.");
+      }
+      if (!locationExists) {
+        throw new Error("Kavling tidak ditemukan di Master Lokasi.");
+      }
+
       const record = await tx.utilityRecord.create({
         data: {
           tenant_id: body.tenant_id,

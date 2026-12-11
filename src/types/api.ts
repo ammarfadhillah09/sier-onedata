@@ -12,15 +12,21 @@ export type TenantStatus = "ACTIVE" | "INACTIVE";
 
 export type OccupancyStatus = "OCCUPIED" | "VACANT" | "RESERVED";
 
+export type OccupancyRole = "PRIMARY" | "CO_TENANT" | "EXPANSION";
+
+export type LocationOccupancyStatus = "ACTIVE" | "ENDED";
+
 export type UtilityType = "WATER" | "ELECTRICITY" | "IPAL";
 
 export type ConflictType =
   | "NONE"
   | "DUPLICATE_TENANT"
+  | "DUPLICATE_ENTRY"
   | "DOUBLE_KAVLING"
+  | "MULTI_TENANT_KAVLING"
   | "FORMAT_MISMATCH";
 
-export type ValidationStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ValidationStatus = "PENDING" | "APPROVED" | "RESOLVED" | "REJECTED";
 
 // --- Standard API Response Envelope ---
 
@@ -68,6 +74,70 @@ export interface CodeMappingDTO {
   tenant?: Pick<TenantDTO, "id" | "sier_tenant_code" | "legal_name">;
 }
 
+export type LocationTenantSummary = Pick<
+  TenantDTO,
+  "id" | "sier_tenant_code" | "legal_name" | "status"
+>;
+
+export interface OccupancyLocationSummary {
+  id: string;
+  sier_kavling_code: string;
+  zone_block: string;
+  area_sqm: number;
+  occupancy_status: OccupancyStatus;
+}
+
+export interface LocationOccupancyDTO {
+  id: string;
+  locationId: string;
+  tenantId: string;
+  contractNumber: string;
+  occupancyRole: OccupancyRole;
+  status: LocationOccupancyStatus;
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tenant?: LocationTenantSummary;
+  location?: OccupancyLocationSummary;
+}
+
+export interface LocationWithTenants {
+  id: string;
+  kavlingCode: string;
+  zone: string;
+  areaSqm: number;
+  occupancies: {
+    id: string;
+    contractNumber: string;
+    occupancyRole: OccupancyRole;
+    status: LocationOccupancyStatus;
+    tenant: {
+      id: string;
+      standardCode: string;
+      name: string;
+    };
+  }[];
+}
+
+export interface TenantWithLocations {
+  id: string;
+  standardCode: string;
+  name: string;
+  occupancies: {
+    id: string;
+    contractNumber: string;
+    occupancyRole: OccupancyRole;
+    status: LocationOccupancyStatus;
+    location: {
+      id: string;
+      kavlingCode: string;
+      zone: string;
+      areaSqm: number;
+    };
+  }[];
+}
+
 export interface LocationDTO {
   id: string;
   sier_kavling_code: string;
@@ -75,12 +145,12 @@ export interface LocationDTO {
   area_sqm: number;
   occupancy_status: OccupancyStatus;
   tenant_id: string | null;
+  tenant_ids: string[];
   created_at: string;
   updated_at: string;
-  tenant?: Pick<
-    TenantDTO,
-    "id" | "sier_tenant_code" | "legal_name" | "status"
-  > | null;
+  occupancies?: LocationOccupancyDTO[];
+  tenant?: LocationTenantSummary | null;
+  tenants?: LocationTenantSummary[];
 }
 
 export interface UtilityRecordDTO {
@@ -106,6 +176,7 @@ export interface TenantDTO {
   status: TenantStatus;
   created_at: string;
   updated_at: string;
+  occupancies?: LocationOccupancyDTO[];
   locations?: LocationDTO[];
   code_mappings?: CodeMappingDTO[];
   utility_records?: UtilityRecordDTO[];
@@ -154,6 +225,21 @@ export interface CreateTenantRequest {
   nib_npwp?: string | null;
   industry_sector: string;
   status?: TenantStatus;
+  location_ids?: string[];
+  contract_number?: string;
+  occupancy_role?: OccupancyRole;
+}
+
+export interface CreateLocationRequest {
+  sier_kavling_code: string;
+  zone_block: string;
+  area_sqm: number;
+  occupancy_status?: OccupancyStatus;
+  tenant_id?: string | null;
+  tenant_ids?: string[];
+  local_code_aset?: string | null;
+  contract_number?: string;
+  occupancy_role?: OccupancyRole;
 }
 
 export interface UpdateLocationRequest {
@@ -161,7 +247,13 @@ export interface UpdateLocationRequest {
   area_sqm?: number;
   occupancy_status?: OccupancyStatus;
   tenant_id?: string | null;
+  tenant_ids?: string[];
+  add_tenant_ids?: string[];
+  remove_tenant_ids?: string[];
   local_code_aset?: string | null;
+  local_code_aset_tenant_id?: string | null;
+  contract_number?: string;
+  occupancy_role?: OccupancyRole;
 }
 
 export interface SubmitValidationRequest {
@@ -170,8 +262,12 @@ export interface SubmitValidationRequest {
 }
 
 export interface ReviewValidationRequest {
-  status: "APPROVED" | "REJECTED";
+  status?: "APPROVED" | "REJECTED" | "RESOLVED";
+  action?: "APPROVE_MULTI_TENANT" | "REJECT_CONFLICT";
+  contractNumber?: string;
+  resolutionNote?: string;
   note?: string;
+  resolved_kavling?: string;
 }
 
 export interface CreateUserRequest {
