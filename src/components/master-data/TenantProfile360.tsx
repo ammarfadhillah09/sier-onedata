@@ -17,6 +17,11 @@ import {
   Waves,
   Zap,
 } from "lucide-react";
+import {
+  findAllocatedLocations,
+  getLocationTenants,
+  getTenantDivisionCode,
+} from "@/components/master-data/helpers";
 import { exportTenantAuditPdf } from "@/lib/exporters";
 import { getRoleLabel } from "@/lib/rbac";
 import type {
@@ -28,7 +33,7 @@ import type {
 
 type DetailTab = "summary" | "business" | "asset" | "utilities" | "audit";
 
-interface TenantDetail360Props {
+interface TenantProfile360Props {
   tenant: TenantDTO;
   locations: LocationDTO[];
   utilities: UtilityRecordDTO[];
@@ -61,7 +66,7 @@ function getElectricityCapacityLabel(
   return "Belum terdaftar";
 }
 
-export function TenantDetail360({
+export function TenantProfile360({
   tenant,
   locations,
   utilities,
@@ -73,12 +78,12 @@ export function TenantDetail360({
   onEditTenant,
   onEditLocation,
   onEditUtility,
-}: TenantDetail360Props) {
+}: TenantProfile360Props) {
   const [subTab, setSubTab] = useState<DetailTab>("summary");
 
   const tenantLocations = useMemo(
-    () => locations.filter((l) => l.tenant_id === tenant.id),
-    [locations, tenant.id]
+    () => findAllocatedLocations(tenant.id, [tenant], locations),
+    [locations, tenant]
   );
   const primaryLoc = tenantLocations[0] ?? null;
 
@@ -111,13 +116,10 @@ export function TenantDetail360({
   ]);
 
   const bisnisCode =
-    tenant.code_mappings?.find((m) => m.division === "BISNIS")?.local_code ??
-    "-";
-  const asetCode =
-    tenant.code_mappings?.find((m) => m.division === "ASET")?.local_code ?? "-";
+    getTenantDivisionCode(tenant.id, "BISNIS", [tenant]) || "-";
+  const asetCode = getTenantDivisionCode(tenant.id, "ASET", [tenant]) || "-";
   const utilitasCode =
-    tenant.code_mappings?.find((m) => m.division === "UTILITAS")?.local_code ??
-    "-";
+    getTenantDivisionCode(tenant.id, "UTILITAS", [tenant]) || "-";
 
   const electricitySummary = getElectricityCapacityLabel(
     tenant,
@@ -284,33 +286,40 @@ export function TenantDetail360({
                   Sumber: Divisi Aset ({asetCode})
                 </span>
               </div>
-              {primaryLoc ? (
-                <div className="grid sm:grid-cols-3 gap-4 text-sm">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                    <p className="text-xs font-medium text-slate-600">
-                      Kode Kavling Baku
-                    </p>
-                    <p className="mt-1.5 font-mono font-bold text-[#083B70]">
-                      {primaryLoc.sier_kavling_code}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                    <p className="text-xs font-medium text-slate-600">
-                      Zona / Blok
-                    </p>
-                    <p className="mt-1.5 font-semibold text-slate-900">
-                      {primaryLoc.zone_block}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                    <p className="text-xs font-medium text-slate-600">
-                      Luas &amp; Status
-                    </p>
-                    <p className="mt-1.5 font-semibold text-slate-900 tabular-nums">
-                      {primaryLoc.area_sqm.toLocaleString("id-ID")} m² (
-                      {primaryLoc.occupancy_status})
-                    </p>
-                  </div>
+              {tenantLocations.length > 0 ? (
+                <div className="space-y-3">
+                  {tenantLocations.map((loc) => (
+                    <div
+                      key={loc.id}
+                      className="grid sm:grid-cols-3 gap-4 text-sm"
+                    >
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          Kode Kavling Baku
+                        </p>
+                        <p className="mt-1.5 font-mono font-bold text-[#083B70]">
+                          {loc.sier_kavling_code}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          Zona / Blok
+                        </p>
+                        <p className="mt-1.5 font-semibold text-slate-900">
+                          {loc.zone_block}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                        <p className="text-xs font-medium text-slate-600">
+                          Luas &amp; Status
+                        </p>
+                        <p className="mt-1.5 font-semibold text-slate-900 tabular-nums">
+                          {loc.area_sqm.toLocaleString("id-ID")} m² (
+                          {loc.occupancy_status})
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <p className="text-sm text-slate-600 leading-relaxed">
@@ -409,7 +418,7 @@ export function TenantDetail360({
         </div>
       )}
 
-      {/* Sub-tab 2: Data Bisnis & Kontrak - Page 16 (NO censored financial card!) */}
+      {/* Sub-tab 2: Data Bisnis & Kontrak - Page 16 */}
       {subTab === "business" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -529,45 +538,73 @@ export function TenantDetail360({
             </p>
           ) : (
             <div className="space-y-4">
-              {tenantLocations.map((loc) => (
-                <div
-                  key={loc.id}
-                  className="rounded-xl border border-slate-200 p-5 grid sm:grid-cols-4 gap-4 text-sm"
-                >
-                  <div>
-                    <p className="text-xs font-medium text-slate-600">
-                      Kode Kavling Baku
-                    </p>
-                    <p className="mt-1.5 font-mono text-base font-bold text-[#083B70]">
-                      {loc.sier_kavling_code}
-                    </p>
+              {tenantLocations.map((loc) => {
+                const coTenants = getLocationTenants(loc);
+                return (
+                  <div
+                    key={loc.id}
+                    className="rounded-xl border border-slate-200 p-5 space-y-3 text-sm"
+                  >
+                    <div className="grid sm:grid-cols-4 gap-4">
+                      <div>
+                        <p className="text-xs font-medium text-slate-600">
+                          Kode Kavling Baku
+                        </p>
+                        <p className="mt-1.5 font-mono text-base font-bold text-[#083B70]">
+                          {loc.sier_kavling_code}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-slate-600">
+                          Zona / Blok Kawasan
+                        </p>
+                        <p className="mt-1.5 font-semibold text-slate-900">
+                          {loc.zone_block}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-slate-600">
+                          Luas Lahan
+                        </p>
+                        <p className="mt-1.5 font-mono font-semibold text-slate-900 tabular-nums">
+                          {loc.area_sqm.toLocaleString("id-ID")} m²
+                        </p>
+                      </div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-medium text-slate-600">
+                            Status Okupansi
+                          </p>
+                          <span className="mt-1.5 inline-flex rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-[#0B4A82]">
+                            {loc.occupancy_status}
+                          </span>
+                        </div>
+                        {allowLocationWrite && tenantLocations.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => onEditLocation(loc)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 text-xs font-semibold text-[#083B70]"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {coTenants.length > 1 && (
+                      <p className="pt-2 border-t border-slate-100 text-xs text-slate-600">
+                        <span className="font-semibold text-slate-700">
+                          Penghuni Kavling Bersama:
+                        </span>{" "}
+                        {coTenants
+                          .map((t) => `${t.legal_name} (${t.sier_tenant_code})`)
+                          .join(", ")}
+                      </p>
+                    )}
                   </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-600">
-                      Zona / Blok Kawasan
-                    </p>
-                    <p className="mt-1.5 font-semibold text-slate-900">
-                      {loc.zone_block}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-600">
-                      Luas Lahan
-                    </p>
-                    <p className="mt-1.5 font-mono font-semibold text-slate-900 tabular-nums">
-                      {loc.area_sqm.toLocaleString("id-ID")} m²
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-slate-600">
-                      Status Okupansi
-                    </p>
-                    <span className="mt-1.5 inline-flex rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-[#0B4A82]">
-                      {loc.occupancy_status}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
 
               <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
                 <div className="flex items-start gap-3">
@@ -644,7 +681,7 @@ export function TenantDetail360({
               </p>
             </div>
 
-            {/* Listrik Kawasan (555 kVA consistency!) */}
+            {/* Listrik Kawasan */}
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-3">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-sm font-bold text-amber-800">

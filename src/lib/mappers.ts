@@ -2,6 +2,7 @@ import type {
   AuditLog,
   CodeMapping,
   Location,
+  LocationOccupancy,
   Tenant,
   User,
   UtilityRecord,
@@ -14,6 +15,10 @@ import type {
   ConflictType,
   Division,
   LocationDTO,
+  LocationOccupancyDTO,
+  LocationOccupancyStatus,
+  LocationTenantSummary,
+  OccupancyRole,
   OccupancyStatus,
   Role,
   TenantDTO,
@@ -68,31 +73,100 @@ export function toCodeMappingDTO(m: CodeMapping): CodeMappingDTO {
   };
 }
 
+type TenantSummaryInput = Pick<
+  Tenant,
+  "id" | "sier_tenant_code" | "legal_name" | "status"
+>;
+
+export type LocationOccupancyInput = LocationOccupancy & {
+  tenant?: TenantSummaryInput | null;
+  location?:
+    | (Location & {
+        occupancies?: Array<
+          LocationOccupancy & {
+            tenant?: TenantSummaryInput | null;
+          }
+        >;
+      })
+    | null;
+};
+
+export function toLocationOccupancyDTO(
+  o: LocationOccupancyInput
+): LocationOccupancyDTO {
+  return {
+    id: o.id,
+    locationId: o.locationId,
+    tenantId: o.tenantId,
+    contractNumber: o.contractNumber,
+    occupancyRole: o.occupancyRole as OccupancyRole,
+    status: o.status as LocationOccupancyStatus,
+    startDate: o.startDate ? o.startDate.toISOString() : null,
+    endDate: o.endDate ? o.endDate.toISOString() : null,
+    createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
+    tenant: o.tenant
+      ? {
+          id: o.tenant.id,
+          sier_tenant_code: o.tenant.sier_tenant_code,
+          legal_name: o.tenant.legal_name,
+          status: o.tenant.status as TenantStatus,
+        }
+      : undefined,
+    location: o.location
+      ? {
+          id: o.location.id,
+          sier_kavling_code: o.location.sier_kavling_code,
+          zone_block: o.location.zone_block,
+          area_sqm: o.location.area_sqm,
+          occupancy_status: o.location.occupancy_status as OccupancyStatus,
+        }
+      : undefined,
+  };
+}
+
 export function toLocationDTO(
   l: Location & {
-    tenant?: Pick<
-      Tenant,
-      "id" | "sier_tenant_code" | "legal_name" | "status"
-    > | null;
+    occupancies?: LocationOccupancyInput[];
+    tenants?: TenantSummaryInput[];
   }
 ): LocationDTO {
+  const occupancyDtos = (l.occupancies ?? []).map(toLocationOccupancyDTO);
+  const activeOccupancies = occupancyDtos.filter((o) => o.status === "ACTIVE");
+
+  const tenantMap = new Map<string, LocationTenantSummary>();
+  for (const occ of activeOccupancies) {
+    if (occ.tenant && !tenantMap.has(occ.tenant.id)) {
+      tenantMap.set(occ.tenant.id, occ.tenant);
+    }
+  }
+  for (const t of l.tenants ?? []) {
+    if (!tenantMap.has(t.id)) {
+      tenantMap.set(t.id, {
+        id: t.id,
+        sier_tenant_code: t.sier_tenant_code,
+        legal_name: t.legal_name,
+        status: t.status as TenantStatus,
+      });
+    }
+  }
+
+  const tenantsList = Array.from(tenantMap.values());
+  const primaryTenant = tenantsList[0] ?? null;
+
   return {
     id: l.id,
     sier_kavling_code: l.sier_kavling_code,
     zone_block: l.zone_block,
     area_sqm: l.area_sqm,
     occupancy_status: l.occupancy_status as OccupancyStatus,
-    tenant_id: l.tenant_id,
+    tenant_id: primaryTenant?.id ?? null,
+    tenant_ids: tenantsList.map((t) => t.id),
     created_at: l.created_at.toISOString(),
     updated_at: l.updated_at.toISOString(),
-    tenant: l.tenant
-      ? {
-          id: l.tenant.id,
-          sier_tenant_code: l.tenant.sier_tenant_code,
-          legal_name: l.tenant.legal_name,
-          status: l.tenant.status as TenantStatus,
-        }
-      : null,
+    occupancies: occupancyDtos,
+    tenant: primaryTenant,
+    tenants: tenantsList,
   };
 }
 
@@ -134,11 +208,48 @@ export function toUtilityRecordDTO(
 
 export function toTenantDTO(
   t: Tenant & {
-    locations?: Location[];
+    occupancies?: LocationOccupancyInput[];
+    locations?: Array<
+      Location & {
+        occupancies?: LocationOccupancyInput[];
+        tenants?: TenantSummaryInput[];
+      }
+    >;
     code_mappings?: CodeMapping[];
     utility_records?: UtilityRecord[];
   }
 ): TenantDTO {
+  const occupancyDtos = (t.occupancies ?? []).map((o) =>
+    toLocationOccupancyDTO({
+      ...o,
+      tenant: o.tenant ?? {
+        id: t.id,
+        sier_tenant_code: t.sier_tenant_code,
+        legal_name: t.legal_name,
+        status: t.status,
+      },
+    })
+  );
+
+  const locationMap = new Map<string, LocationDTO>();
+  for (const occ of t.occupancies ?? []) {
+    if (occ.status !== "ACTIVE" || !occ.location) continue;
+    if (!locationMap.has(occ.location.id)) {
+      locationMap.set(
+        occ.location.id,
+        toLocationDTO({
+          ...occ.location,
+          occupancies: occ.location.occupancies ?? [occ],
+        })
+      );
+    }
+  }
+  for (const loc of t.locations ?? []) {
+    if (!locationMap.has(loc.id)) {
+      locationMap.set(loc.id, toLocationDTO(loc));
+    }
+  }
+
   return {
     id: t.id,
     sier_tenant_code: t.sier_tenant_code,
@@ -148,7 +259,8 @@ export function toTenantDTO(
     status: t.status as TenantStatus,
     created_at: t.created_at.toISOString(),
     updated_at: t.updated_at.toISOString(),
-    locations: t.locations?.map((l) => toLocationDTO(l)),
+    occupancies: occupancyDtos,
+    locations: Array.from(locationMap.values()),
     code_mappings: t.code_mappings?.map((m) => toCodeMappingDTO(m)),
     utility_records: t.utility_records?.map((u) => toUtilityRecordDTO(u)),
   };

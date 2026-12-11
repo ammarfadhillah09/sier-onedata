@@ -40,13 +40,16 @@ enum UtilityType {
 enum ConflictType {
   NONE
   DUPLICATE_TENANT
+  DUPLICATE_ENTRY
   DOUBLE_KAVLING
+  MULTI_TENANT_KAVLING
   FORMAT_MISMATCH
 }
 
 enum ValidationStatus {
   PENDING
   APPROVED
+  RESOLVED
   REJECTED
 }
 
@@ -79,7 +82,7 @@ model Tenant {
   created_at       DateTime     @default(now())
   updated_at       DateTime     @updatedAt
 
-  locations       Location[]
+  occupancies     LocationOccupancy[]
   code_mappings   CodeMapping[]
   utility_records UtilityRecord[]
 
@@ -92,15 +95,34 @@ model Location {
   zone_block        String
   area_sqm          Float
   occupancy_status  OccupancyStatus @default(VACANT)
-  tenant_id         String?
   created_at        DateTime        @default(now())
   updated_at        DateTime        @updatedAt
 
-  tenant          Tenant?         @relation(fields: [tenant_id], references: [id], onDelete: SetNull)
+  occupancies     LocationOccupancy[]
   utility_records UtilityRecord[]
 
-  @@index([tenant_id])
   @@map("locations")
+}
+
+model LocationOccupancy {
+  id             String    @id @default(cuid())
+  locationId     String
+  tenantId       String
+  contractNumber String
+  occupancyRole  String    @default("PRIMARY") // "PRIMARY" | "CO_TENANT" | "EXPANSION"
+  status         String    @default("ACTIVE")  // "ACTIVE" | "ENDED"
+  startDate      DateTime?
+  endDate        DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, tenantId, contractNumber])
+  @@index([locationId])
+  @@index([tenantId])
+  @@map("location_occupancies")
 }
 
 model CodeMapping {

@@ -8,10 +8,13 @@ import {
   UtilityType,
 } from "@prisma/client";
 import { canonicalizeCompanyName } from "@/lib/validationEngine";
+import type { OccupancyRole } from "@/types/api";
 
 export interface ValidationPromotionSummary {
   tenant_code: string | null;
   kavling_code: string | null;
+  occupancy_id: string | null;
+  contract_number: string | null;
   mappings_upserted: number;
   utility_meter: string | null;
 }
@@ -65,7 +68,9 @@ function asUtilityType(value: string | undefined): UtilityType | null {
   return VALID_UTILITY_TYPES.includes(upper) ? upper : null;
 }
 
-async function generateNextTenantCode(tx: Prisma.TransactionClient): Promise<string> {
+async function generateNextTenantCode(
+  tx: Prisma.TransactionClient
+): Promise<string> {
   let index = (await tx.tenant.count()) + 1;
   while (true) {
     const candidate = `SIER-TNT-${String(index).padStart(3, "0")}`;
@@ -80,8 +85,8 @@ async function generateNextTenantCode(tx: Prisma.TransactionClient): Promise<str
 
 /**
  * Promotes an approved ValidationGate entry's payload_json into standardized
- * master tables (tenants, code_mappings, locations, utility_records) inside
- * the caller's database transaction.
+ * master tables (tenants, code_mappings, locations, location_occupancies, utility_records)
+ * inside the caller's database transaction.
  */
 export async function promoteApprovedValidation(
   tx: Prisma.TransactionClient,
@@ -90,7 +95,11 @@ export async function promoteApprovedValidation(
     conflict_type: ConflictType;
     payload_json: Prisma.JsonValue;
   },
-  options?: { resolvedKavling?: string }
+  options?: {
+    resolvedKavling?: string;
+    contractNumber?: string;
+    occupancyRole?: OccupancyRole;
+  }
 ): Promise<ValidationPromotionSummary> {
   const payload =
     gate.payload_json &&
@@ -117,22 +126,50 @@ export async function promoteApprovedValidation(
     : undefined;
 
   // 1. Resolve existing Master Tenant (zero-duplication) or create one
-  let tenant = await tx.tenant.findFirst({
-    where: {
-      OR: [
-        ...(rawTenantCode
-          ? [{ sier_tenant_code: { equals: rawTenantCode, mode: "insensitive" as const } }]
-          : []),
-        ...(nibNpwp ? [{ nib_npwp: nibNpwp }] : []),
-        ...(standardName
-          ? [{ legal_name: { equals: standardName, mode: "insensitive" as const } }]
-          : []),
-        ...(rawTenantName
-          ? [{ legal_name: { equals: rawTenantName, mode: "insensitive" as const } }]
-          : []),
-      ],
-    },
-  });
+  const payloadTenantId = readString(payload, ["tenant_id"]);
+  let tenant = payloadTenantId
+    ? await tx.tenant.findUnique({ where: { id: payloadTenantId } })
+    : null;
+
+  if (!tenant) {
+    tenant = await tx.tenant.findFirst({
+      where: {
+        OR: [
+          ...(rawTenantCode
+            ? [
+                {
+                  sier_tenant_code: {
+                    equals: rawTenantCode,
+                    mode: "insensitive" as const,
+                  },
+                },
+              ]
+            : []),
+          ...(nibNpwp ? [{ nib_npwp: nibNpwp }] : []),
+          ...(standardName
+            ? [
+                {
+                  legal_name: {
+                    equals: standardName,
+                    mode: "insensitive" as const,
+                  },
+                },
+              ]
+            : []),
+          ...(rawTenantName
+            ? [
+                {
+                  legal_name: {
+                    equals: rawTenantName,
+                    mode: "insensitive" as const,
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+  }
 
   if (!tenant && (standardName || rawTenantCode)) {
     const code =
@@ -211,7 +248,7 @@ export async function promoteApprovedValidation(
     }
   }
 
-  // 3. Upsert / assign Kavling Location when specified
+  // 3. Upsert Location + LocationOccupancy pivot record when specified
   const kavlingFromPayload = readString(payload, [
     "sier_kavling_code",
     "kode_kavling",
@@ -226,21 +263,27 @@ export async function promoteApprovedValidation(
   )?.toUpperCase();
 
   let updatedKavlingCode: string | null = null;
-  let resolvedLocationId: string | null = null;
+  let resolvedLocationId: string | null =
+    readString(payload, ["location_id"]) ?? null;
+  let occupancyId: string | null = null;
+  let resolvedContractNumber: string | null = null;
 
-  if (resolvedKavling) {
+  if (resolvedKavling || resolvedLocationId) {
     const requestedOccupancy = asOccupancy(
       readString(payload, ["requested_occupancy_status", "occupancy_status"])
     );
-    const existingLoc = await tx.location.findUnique({
-      where: { sier_kavling_code: resolvedKavling },
-    });
+    const existingLoc = resolvedLocationId
+      ? await tx.location.findUnique({ where: { id: resolvedLocationId } })
+      : await tx.location.findUnique({
+          where: { sier_kavling_code: resolvedKavling! },
+        });
 
-    if (!existingLoc) {
+    if (!existingLoc && resolvedKavling) {
       const createdLoc = await tx.location.create({
         data: {
           sier_kavling_code: resolvedKavling,
-          zone_block: readString(payload, ["zone_block"]) ?? "Kawasan Industri SIER",
+          zone_block:
+            readString(payload, ["zone_block"]) ?? "Kawasan Industri SIER",
           area_sqm:
             typeof payload.area_sqm === "number" && payload.area_sqm > 0
               ? payload.area_sqm
@@ -248,29 +291,83 @@ export async function promoteApprovedValidation(
           occupancy_status:
             requestedOccupancy ??
             (tenant ? OccupancyStatus.OCCUPIED : OccupancyStatus.VACANT),
-          tenant_id: tenant?.id ?? null,
         },
       });
       resolvedLocationId = createdLoc.id;
       updatedKavlingCode = createdLoc.sier_kavling_code;
-    } else {
-      const canReassign =
-        gate.conflict_type === ConflictType.DOUBLE_KAVLING ||
-        existingLoc.tenant_id === null ||
-        (tenant !== null && existingLoc.tenant_id === tenant.id);
-
-      if (canReassign && tenant) {
-        const updatedLoc = await tx.location.update({
+    } else if (existingLoc) {
+      resolvedLocationId = existingLoc.id;
+      updatedKavlingCode = existingLoc.sier_kavling_code;
+      if (tenant) {
+        await tx.location.update({
           where: { id: existingLoc.id },
           data: {
-            tenant_id: tenant.id,
             occupancy_status: requestedOccupancy ?? OccupancyStatus.OCCUPIED,
           },
         });
-        resolvedLocationId = updatedLoc.id;
-        updatedKavlingCode = updatedLoc.sier_kavling_code;
+      }
+    }
+
+    if (tenant && resolvedLocationId && updatedKavlingCode) {
+      const contractNumber =
+        options?.contractNumber?.trim() ||
+        readString(payload, ["contractNumber", "contract_number", "contract_ref"]) ||
+        `KTR-${new Date().getFullYear()}-${tenant.sier_tenant_code.slice(-3)}-${updatedKavlingCode}`;
+
+      const [activeOnLoc, activeForTenant] = await Promise.all([
+        tx.locationOccupancy.findMany({
+          where: { locationId: resolvedLocationId, status: "ACTIVE" },
+        }),
+        tx.locationOccupancy.findMany({
+          where: { tenantId: tenant.id, status: "ACTIVE" },
+        }),
+      ]);
+
+      const exactDuplicate = activeOnLoc.find(
+        (o) =>
+          o.tenantId === tenant!.id &&
+          o.contractNumber.toLowerCase() === contractNumber.toLowerCase()
+      );
+
+      if (exactDuplicate) {
+        occupancyId = exactDuplicate.id;
+        resolvedContractNumber = exactDuplicate.contractNumber;
       } else {
-        resolvedLocationId = existingLoc.id;
+        const hasOtherTenant = activeOnLoc.some(
+          (o) => o.tenantId !== tenant!.id
+        );
+        const role: OccupancyRole =
+          options?.occupancyRole ??
+          (hasOtherTenant
+            ? "CO_TENANT"
+            : activeForTenant.length > 0
+              ? "EXPANSION"
+              : "PRIMARY");
+
+        const createdOcc = await tx.locationOccupancy.upsert({
+          where: {
+            locationId_tenantId_contractNumber: {
+              locationId: resolvedLocationId,
+              tenantId: tenant.id,
+              contractNumber,
+            },
+          },
+          update: {
+            occupancyRole: role,
+            status: "ACTIVE",
+            endDate: null,
+          },
+          create: {
+            locationId: resolvedLocationId,
+            tenantId: tenant.id,
+            contractNumber,
+            occupancyRole: role,
+            status: "ACTIVE",
+            startDate: new Date(),
+          },
+        });
+        occupancyId = createdOcc.id;
+        resolvedContractNumber = createdOcc.contractNumber;
       }
     }
   }
@@ -321,6 +418,8 @@ export async function promoteApprovedValidation(
   return {
     tenant_code: tenant?.sier_tenant_code ?? null,
     kavling_code: updatedKavlingCode,
+    occupancy_id: occupancyId,
+    contract_number: resolvedContractNumber,
     mappings_upserted: mappingsUpserted,
     utility_meter: utilityMeter,
   };

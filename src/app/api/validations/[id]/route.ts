@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ValidationStatus } from "@prisma/client";
+import { OccupancyStatus, ValidationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
@@ -12,6 +12,17 @@ import type {
   ReviewValidationRequest,
   ValidationGateDTO,
 } from "@/types/api";
+
+function readPayloadStr(
+  payload: Record<string, unknown>,
+  keys: string[]
+): string | undefined {
+  for (const k of keys) {
+    const v = payload[k];
+    if (typeof v === "string" && v.trim().length > 0) return v.trim();
+  }
+  return undefined;
+}
 
 export async function PATCH(
   req: NextRequest,
@@ -26,12 +37,10 @@ export async function PATCH(
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;
-  let body: ReviewValidationRequest & { resolved_kavling?: string };
+  let body: ReviewValidationRequest;
 
   try {
-    body = (await req.json()) as ReviewValidationRequest & {
-      resolved_kavling?: string;
-    };
+    body = (await req.json()) as ReviewValidationRequest;
   } catch {
     return NextResponse.json<ApiResponse<null>>(
       {
@@ -43,18 +52,45 @@ export async function PATCH(
     );
   }
 
-  if (body.status !== "APPROVED" && body.status !== "REJECTED") {
+  const isApproveMultiTenant = body.action === "APPROVE_MULTI_TENANT";
+  const isRejectConflict =
+    body.action === "REJECT_CONFLICT" || body.status === "REJECTED";
+  const isLegacyApprove =
+    !body.action &&
+    (body.status === "APPROVED" || body.status === "RESOLVED");
+
+  if (!isApproveMultiTenant && !isRejectConflict && !isLegacyApprove) {
     return NextResponse.json<ApiResponse<null>>(
       {
         success: false,
         data: null,
         error: {
           code: "VALIDATION_ERROR",
-          message: "Status review harus APPROVED atau REJECTED.",
+          message:
+            "Aksi review tidak valid. Gunakan APPROVE_MULTI_TENANT, REJECT_CONFLICT, atau status APPROVED/REJECTED.",
         },
       },
       { status: 400 }
     );
+  }
+
+  if (isApproveMultiTenant) {
+    const contractNum = body.contractNumber?.trim();
+    const resNote = body.resolutionNote?.trim();
+    if (!contractNum || !resNote) {
+      return NextResponse.json<ApiResponse<null>>(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              "Nomor Perjanjian / Kontrak dan Catatan Verifikasi BPO wajib diisi untuk persetujuan Multi-Tenant.",
+          },
+        },
+        { status: 400 }
+      );
+    }
   }
 
   try {
@@ -71,17 +107,173 @@ export async function PATCH(
         };
       }
 
+      if (isApproveMultiTenant) {
+        const payload =
+          existing.payload_json &&
+          typeof existing.payload_json === "object" &&
+          !Array.isArray(existing.payload_json)
+            ? (existing.payload_json as Record<string, unknown>)
+            : {};
+
+        const contractNumber = body.contractNumber!.trim();
+        const resolutionNote = body.resolutionNote!.trim();
+
+        const locationId = readPayloadStr(payload, ["location_id"]);
+        const kavCode = (
+          body.resolved_kavling?.trim() ||
+          readPayloadStr(payload, ["sier_kavling_code", "kode_kavling"]) ||
+          ""
+        ).toUpperCase();
+
+        const location = locationId
+          ? await tx.location.findUnique({ where: { id: locationId } })
+          : kavCode
+            ? await tx.location.findUnique({
+                where: { sier_kavling_code: kavCode },
+              })
+            : null;
+
+        if (!location) {
+          throw new Error(
+            `Kavling '${kavCode || "-"}' tidak ditemukan di Master Lokasi.`
+          );
+        }
+
+        const tenantId = readPayloadStr(payload, ["tenant_id"]);
+        const tenantCode = readPayloadStr(payload, [
+          "proposed_tenant_code",
+          "sier_tenant_code",
+        ]);
+        const tenantName = readPayloadStr(payload, [
+          "proposed_tenant_name",
+          "legal_name",
+          "nama_tenant",
+        ]);
+
+        let tenant = tenantId
+          ? await tx.tenant.findUnique({ where: { id: tenantId } })
+          : null;
+        if (!tenant && tenantCode) {
+          tenant = await tx.tenant.findUnique({
+            where: { sier_tenant_code: tenantCode },
+          });
+        }
+        if (!tenant && tenantName) {
+          tenant = await tx.tenant.findFirst({
+            where: { legal_name: { equals: tenantName, mode: "insensitive" } },
+          });
+        }
+
+        if (!tenant) {
+          throw new Error(
+            `Tenant pengaju '${tenantName ?? tenantCode ?? "-"}' tidak ditemukan di Master Tenant.`
+          );
+        }
+
+        // Check 1: Prevent exact duplicate (locationId + tenantId + contractNumber)
+        const existingExact = await tx.locationOccupancy.findUnique({
+          where: {
+            locationId_tenantId_contractNumber: {
+              locationId: location.id,
+              tenantId: tenant.id,
+              contractNumber,
+            },
+          },
+        });
+        if (existingExact && existingExact.status === "ACTIVE") {
+          return {
+            kind: "duplicate_entry" as const,
+            message: `Kombinasi kavling ${location.sier_kavling_code}, tenant ${tenant.sier_tenant_code}, dan kontrak ${contractNumber} sudah tercatat aktif.`,
+          };
+        }
+
+        const occupancy = await tx.locationOccupancy.upsert({
+          where: {
+            locationId_tenantId_contractNumber: {
+              locationId: location.id,
+              tenantId: tenant.id,
+              contractNumber,
+            },
+          },
+          update: {
+            occupancyRole: "CO_TENANT",
+            status: "ACTIVE",
+            endDate: null,
+          },
+          create: {
+            locationId: location.id,
+            tenantId: tenant.id,
+            contractNumber,
+            occupancyRole: "CO_TENANT",
+            status: "ACTIVE",
+            startDate: new Date(),
+          },
+        });
+
+        await tx.location.update({
+          where: { id: location.id },
+          data: { occupancy_status: OccupancyStatus.OCCUPIED },
+        });
+
+        const next = await tx.validationGate.update({
+          where: { id },
+          data: {
+            status: ValidationStatus.RESOLVED,
+            reviewed_by: auth.user.id,
+            reviewed_at: new Date(),
+          },
+          include: {
+            submitter: {
+              select: { id: true, email: true, full_name: true, role: true },
+            },
+            reviewer: {
+              select: { id: true, email: true, full_name: true, role: true },
+            },
+          },
+        });
+
+        await writeAuditLog(tx, {
+          actor_id: auth.user.id,
+          action: "MULTI_TENANT_APPROVED",
+          entity_type: "LocationOccupancy",
+          entity_id: occupancy.id,
+          before_json: {
+            validation_gate_id: existing.id,
+            status: existing.status,
+            conflict_type: existing.conflict_type,
+          },
+          after_json: {
+            validation_gate_id: next.id,
+            status: next.status,
+            sier_kavling_code: location.sier_kavling_code,
+            sier_tenant_code: tenant.sier_tenant_code,
+            legal_name: tenant.legal_name,
+            occupancyRole: "CO_TENANT",
+            contractNumber,
+            resolutionNote,
+          },
+        });
+
+        return { kind: "ok" as const, updated: next };
+      }
+
+      // Legacy APPROVE or REJECT_CONFLICT flow
       let promoted: ValidationPromotionSummary | null = null;
-      if (body.status === "APPROVED") {
+      const targetStatus = isRejectConflict
+        ? ValidationStatus.REJECTED
+        : ValidationStatus.APPROVED;
+
+      if (targetStatus === ValidationStatus.APPROVED) {
         promoted = await promoteApprovedValidation(tx, existing, {
           resolvedKavling: body.resolved_kavling,
+          contractNumber: body.contractNumber,
         });
       }
 
       const next = await tx.validationGate.update({
         where: { id },
         data: {
-          status: body.status as ValidationStatus,
+          status: targetStatus,
           reviewed_by: auth.user.id,
           reviewed_at: new Date(),
         },
@@ -98,7 +290,7 @@ export async function PATCH(
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action:
-          body.status === "APPROVED"
+          targetStatus === ValidationStatus.APPROVED
             ? "VALIDATION_APPROVED"
             : "VALIDATION_REJECTED",
         entity_type: "ValidationGate",
@@ -107,7 +299,7 @@ export async function PATCH(
         after_json: {
           status: next.status,
           reviewed_by: auth.user.id,
-          note: body.note ?? null,
+          resolutionNote: body.resolutionNote ?? body.note ?? null,
           ...(promoted ? { promoted_master_data: promoted } : {}),
         },
       });
@@ -137,6 +329,20 @@ export async function PATCH(
           error: {
             code: "ALREADY_REVIEWED",
             message: `Antrean validasi sudah berstatus ${outcome.currentStatus} dan tidak dapat diproses ulang.`,
+          },
+        },
+        { status: 409 }
+      );
+    }
+
+    if (outcome.kind === "duplicate_entry") {
+      return NextResponse.json<ApiResponse<null>>(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: "DUPLICATE_ENTRY",
+            message: outcome.message,
           },
         },
         { status: 409 }

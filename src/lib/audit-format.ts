@@ -72,6 +72,7 @@ const PIC_CONTINUITY_ACTIONS = new Set([
 const ENTITY_TYPE_LABELS: Record<string, string> = {
   Tenant: "Master Tenant",
   Location: "Lokasi Kavling",
+  LocationOccupancy: "Hunian Kavling",
   UtilityRecord: "Meter Utilitas",
   User: "Akun PIC",
   ValidationGate: "Gerbang Validasi",
@@ -119,6 +120,10 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
     label: "Validasi Disetujui",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
+  MULTI_TENANT_APPROVED: {
+    label: "Persetujuan Multi-Tenant Kavling",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
   VALIDATION_REJECTED: {
     label: "Validasi Ditolak",
     badgeClass: "bg-red-50 text-red-700 border-red-200",
@@ -155,6 +160,13 @@ const FIELD_LABELS: Record<string, string> = {
   location_id: "Lokasi Kavling",
   monthly_usage: "Pemakaian Bulanan",
   occupancy_status: "Status Hunian",
+  occupancyRole: "Peran Hunian",
+  occupancy_role: "Peran Hunian",
+  contractNumber: "Nomor Kontrak",
+  contract_number: "Nomor Kontrak",
+  resolutionNote: "Catatan Verifikasi BPO",
+  existing_tenant_code: "Tenant Eksisting",
+  proposed_tenant_code: "Tenant Pengaju",
   status: "Status",
   sier_tenant_code: "Kode Tenant",
   legal_name: "Nama Perusahaan",
@@ -427,6 +439,27 @@ export function resolveAuditEntity(
     }
   }
 
+  if (log.entity_type === "LocationOccupancy") {
+    const kavCode =
+      readJsonString(log.after_json, ["sier_kavling_code", "kavlingCode"]) ??
+      readJsonString(log.before_json, ["sier_kavling_code", "kavlingCode"]);
+    const tntCode =
+      readJsonString(log.after_json, ["sier_tenant_code", "tenantCode"]) ??
+      readJsonString(log.before_json, ["sier_tenant_code", "tenantCode"]);
+    const contractNum =
+      readJsonString(log.after_json, ["contractNumber", "contract_number"]) ??
+      readJsonString(log.before_json, ["contractNumber", "contract_number"]);
+    if (kavCode || tntCode) {
+      return {
+        entityTypeLabel,
+        primaryCode: [kavCode, tntCode].filter(Boolean).join(" • "),
+        secondaryLabel: contractNum ? `Kontrak: ${contractNum}` : null,
+        fullId,
+        isFallback: false,
+      };
+    }
+  }
+
   if (log.entity_type === "UtilityRecord") {
     const utility = lookup.utilitiesById.get(fullId);
     if (utility) {
@@ -670,10 +703,19 @@ export function formatAuditFieldValue(
 
   if (key === "status" && typeof value === "string") {
     if (value === "ACTIVE") return "Aktif";
+    if (value === "ENDED") return "Berakhir";
     if (value === "INACTIVE") return "Non-Aktif";
     if (value === "PENDING") return "Menunggu Review";
     if (value === "APPROVED") return "Disetujui";
+    if (value === "RESOLVED") return "Terselesaikan";
     if (value === "REJECTED") return "Ditolak";
+    return value;
+  }
+
+  if ((key === "occupancyRole" || key === "occupancy_role") && typeof value === "string") {
+    if (value === "PRIMARY") return "Utama (PRIMARY)";
+    if (value === "CO_TENANT") return "Co-Tenant (CO_TENANT)";
+    if (value === "EXPANSION") return "Ekspansi (EXPANSION)";
     return value;
   }
 
@@ -694,7 +736,9 @@ export function formatAuditFieldValue(
   if (key === "conflict_type" && typeof value === "string") {
     if (value === "NONE") return "Tanpa Konflik";
     if (value === "DUPLICATE_TENANT") return "Indikasi Duplikasi Tenant";
+    if (value === "DUPLICATE_ENTRY") return "Duplikasi Entri Kontrak";
     if (value === "DOUBLE_KAVLING") return "Konflik Kavling Ganda";
+    if (value === "MULTI_TENANT_KAVLING") return "Verifikasi Multi-Tenant Kavling";
     if (value === "FORMAT_MISMATCH") return "Format Tidak Sesuai";
     return value;
   }

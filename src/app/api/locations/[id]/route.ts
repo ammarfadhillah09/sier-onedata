@@ -6,6 +6,17 @@ import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import { toLocationDTO } from "@/lib/mappers";
 import type { ApiResponse, LocationDTO, UpdateLocationRequest } from "@/types/api";
 
+function normalizeIdList(ids: Array<string | null | undefined>): string[] {
+  const unique = new Set<string>();
+  for (const id of ids) {
+    const trimmed = id?.trim();
+    if (trimmed) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique);
+}
+
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -31,52 +42,178 @@ export async function PATCH(
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.location.findUnique({ where: { id } });
+      const existing = await tx.location.findUnique({
+        where: { id },
+        include: {
+          occupancies: {
+            where: { status: "ACTIVE" },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      });
       if (!existing) return null;
 
+      const existingTenantIds = normalizeIdList(
+        existing.occupancies.map((o) => o.tenantId)
+      );
       const beforeJson = {
         zone_block: existing.zone_block,
         area_sqm: existing.area_sqm,
         occupancy_status: existing.occupancy_status,
-        tenant_id: existing.tenant_id,
+        tenant_id: existingTenantIds[0] ?? null,
+        tenant_ids: existingTenantIds,
       };
 
-      const next = await tx.location.update({
+      const addIds = Array.isArray(body.add_tenant_ids)
+        ? normalizeIdList(body.add_tenant_ids)
+        : [];
+      const removeIdSet = new Set(
+        Array.isArray(body.remove_tenant_ids)
+          ? normalizeIdList(body.remove_tenant_ids)
+          : []
+      );
+
+      let nextTenantIds: string[];
+      if (Array.isArray(body.tenant_ids)) {
+        const merged = normalizeIdList([...body.tenant_ids, ...addIds]);
+        nextTenantIds = merged.filter((tid) => !removeIdSet.has(tid));
+      } else if (addIds.length > 0 || removeIdSet.size > 0) {
+        const merged = normalizeIdList([...existingTenantIds, ...addIds]);
+        nextTenantIds = merged.filter((tid) => !removeIdSet.has(tid));
+      } else if (body.tenant_id !== undefined) {
+        const singleId = body.tenant_id?.trim() || "";
+        if (singleId) {
+          nextTenantIds = normalizeIdList([...existingTenantIds, singleId]);
+        } else {
+          nextTenantIds =
+            body.occupancy_status === OccupancyStatus.VACANT ||
+            existingTenantIds.length <= 1
+              ? []
+              : existingTenantIds;
+        }
+      } else if (body.occupancy_status === OccupancyStatus.VACANT) {
+        nextTenantIds = [];
+      } else {
+        nextTenantIds = existingTenantIds;
+      }
+
+      if (nextTenantIds.length > 0) {
+        const foundTenants = await tx.tenant.findMany({
+          where: { id: { in: nextTenantIds } },
+          select: { id: true },
+        });
+        const foundIds = new Set(foundTenants.map((t) => t.id));
+        const missing = nextTenantIds.filter((tid) => !foundIds.has(tid));
+        if (missing.length > 0) {
+          throw new Error(
+            `Tenant dengan ID ${missing.join(", ")} tidak ditemukan di Master Tenant.`
+          );
+        }
+      }
+
+      const nextOccupancyStatus =
+        nextTenantIds.length > 0
+          ? body.occupancy_status === OccupancyStatus.RESERVED
+            ? OccupancyStatus.RESERVED
+            : OccupancyStatus.OCCUPIED
+          : body.occupancy_status === OccupancyStatus.RESERVED
+            ? OccupancyStatus.RESERVED
+            : OccupancyStatus.VACANT;
+
+      await tx.location.update({
         where: { id },
         data: {
-          zone_block: body.zone_block?.trim() ?? existing.zone_block,
+          zone_block: body.zone_block?.trim() || existing.zone_block,
           area_sqm:
             body.area_sqm !== undefined
               ? Number(body.area_sqm)
               : existing.area_sqm,
-          occupancy_status:
-            (body.occupancy_status as OccupancyStatus) ??
-            existing.occupancy_status,
-          tenant_id:
-            body.tenant_id !== undefined
-              ? body.tenant_id || null
-              : existing.tenant_id,
+          occupancy_status: nextOccupancyStatus,
         },
+      });
+
+      const nextSet = new Set(nextTenantIds);
+      const removedTenantIds = existingTenantIds.filter(
+        (tid) => !nextSet.has(tid)
+      );
+      if (removedTenantIds.length > 0) {
+        await tx.locationOccupancy.updateMany({
+          where: {
+            locationId: id,
+            tenantId: { in: removedTenantIds },
+            status: "ACTIVE",
+          },
+          data: { status: "ENDED", endDate: new Date() },
+        });
+      }
+
+      const existingSet = new Set(existingTenantIds);
+      const newlyAdded = nextTenantIds.filter((tid) => !existingSet.has(tid));
+      for (let i = 0; i < newlyAdded.length; i++) {
+        const tId = newlyAdded[i];
+        const contractNum =
+          body.contract_number?.trim() ||
+          `KTR-${new Date().getFullYear()}-${existing.sier_kavling_code}-${existing.occupancies.length + i + 1}`;
+        const role =
+          body.occupancy_role ??
+          (existingTenantIds.length > 0 || i > 0 ? "CO_TENANT" : "PRIMARY");
+
+        await tx.locationOccupancy.upsert({
+          where: {
+            locationId_tenantId_contractNumber: {
+              locationId: id,
+              tenantId: tId,
+              contractNumber: contractNum,
+            },
+          },
+          update: { status: "ACTIVE", occupancyRole: role, endDate: null },
+          create: {
+            locationId: id,
+            tenantId: tId,
+            contractNumber: contractNum,
+            occupancyRole: role,
+            status: "ACTIVE",
+            startDate: new Date(),
+          },
+        });
+      }
+
+      const next = await tx.location.findUniqueOrThrow({
+        where: { id },
         include: {
-          tenant: {
-            select: {
-              id: true,
-              sier_tenant_code: true,
-              legal_name: true,
-              status: true,
+          occupancies: {
+            where: { status: "ACTIVE" },
+            orderBy: { createdAt: "asc" },
+            include: {
+              tenant: {
+                select: {
+                  id: true,
+                  sier_tenant_code: true,
+                  legal_name: true,
+                  status: true,
+                },
+              },
             },
           },
         },
       });
 
+      const targetTenantForCode =
+        body.local_code_aset_tenant_id?.trim() ||
+        body.tenant_id?.trim() ||
+        newlyAdded[0] ||
+        nextTenantIds[0];
+
       let savedAsetCode: string | null = null;
-      if (next.tenant_id && body.local_code_aset?.trim()) {
+      if (targetTenantForCode && body.local_code_aset?.trim()) {
         savedAsetCode = await upsertDivisionCodeMapping(tx, {
-          tenantId: next.tenant_id,
+          tenantId: targetTenantForCode,
           division: Division.ASET,
           localCode: body.local_code_aset,
         });
       }
+
+      const nextIds = normalizeIdList(next.occupancies.map((o) => o.tenantId));
 
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
@@ -89,7 +226,8 @@ export async function PATCH(
           zone_block: next.zone_block,
           area_sqm: next.area_sqm,
           occupancy_status: next.occupancy_status,
-          tenant_id: next.tenant_id,
+          tenant_id: nextIds[0] ?? null,
+          tenant_ids: nextIds,
           ...(savedAsetCode ? { local_code_aset: savedAsetCode } : {}),
         },
       });

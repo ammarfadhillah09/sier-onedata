@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Division, Prisma, TenantStatus } from "@prisma/client";
+import {
+  ConflictType,
+  Division,
+  OccupancyStatus,
+  Prisma,
+  Role,
+  TenantStatus,
+  ValidationStatus,
+} from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import {
@@ -18,6 +26,46 @@ import type {
 
 const ALLOWED_TENANT_STATUSES: readonly ApiTenantStatus[] = ["ACTIVE", "INACTIVE"];
 
+const TENANT_INCLUDE = {
+  occupancies: {
+    where: { status: "ACTIVE" },
+    orderBy: { createdAt: "asc" as const },
+    include: {
+      location: {
+        include: {
+          occupancies: {
+            where: { status: "ACTIVE" },
+            orderBy: { createdAt: "asc" as const },
+            include: {
+              tenant: {
+                select: {
+                  id: true,
+                  sier_tenant_code: true,
+                  legal_name: true,
+                  status: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  code_mappings: true,
+  utility_records: true,
+};
+
+function normalizeIdList(ids: Array<string | null | undefined>): string[] {
+  const unique = new Set<string>();
+  for (const id of ids) {
+    const trimmed = id?.trim();
+    if (trimmed) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique);
+}
+
 export async function GET(req: NextRequest) {
   const auth = await requireAuth(req);
   if (auth.errorResponse) return auth.errorResponse;
@@ -35,11 +83,19 @@ export async function GET(req: NextRequest) {
 
   const search = parseSearchParam(searchParams);
   const industrySector = searchParams.get("industry_sector")?.trim() || undefined;
+  const locationId = searchParams.get("location_id")?.trim() || undefined;
 
   const where: Prisma.TenantWhereInput = {
     ...(statusParam.value ? { status: statusParam.value } : {}),
     ...(industrySector
       ? { industry_sector: { contains: industrySector, mode: "insensitive" } }
+      : {}),
+    ...(locationId
+      ? {
+          occupancies: {
+            some: { status: "ACTIVE", locationId },
+          },
+        }
       : {}),
     ...(search
       ? {
@@ -62,11 +118,7 @@ export async function GET(req: NextRequest) {
         where,
         ...(enabled ? { skip, take: limit } : {}),
         orderBy: { sier_tenant_code: "asc" },
-        include: {
-          locations: true,
-          code_mappings: true,
-          utility_records: true,
-        },
+        include: TENANT_INCLUDE,
       }),
     ]);
 
@@ -117,6 +169,9 @@ export async function POST(req: NextRequest) {
 
   const legalName = (body.legal_name ?? "").trim();
   const industrySector = (body.industry_sector ?? "").trim();
+  const incomingLocationIds = normalizeIdList(
+    Array.isArray(body.location_ids) ? body.location_ids : []
+  );
 
   if (!legalName || !industrySector) {
     return NextResponse.json<ApiResponse<null>>(
@@ -133,7 +188,39 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const created = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
+      const foundLocations =
+        incomingLocationIds.length > 0
+          ? await tx.location.findMany({
+              where: { id: { in: incomingLocationIds } },
+              include: {
+                occupancies: {
+                  where: { status: "ACTIVE" },
+                  orderBy: { createdAt: "asc" },
+                  include: {
+                    tenant: {
+                      select: {
+                        id: true,
+                        sier_tenant_code: true,
+                        legal_name: true,
+                      },
+                    },
+                  },
+                },
+              },
+            })
+          : [];
+
+      if (incomingLocationIds.length > 0) {
+        const foundIds = new Set(foundLocations.map((l) => l.id));
+        const missing = incomingLocationIds.filter((id) => !foundIds.has(id));
+        if (missing.length > 0) {
+          throw new Error(
+            `Kavling dengan ID ${missing.join(", ")} tidak ditemukan di Master Lokasi.`
+          );
+        }
+      }
+
       const count = await tx.tenant.count();
       const sierCode =
         body.sier_tenant_code?.trim() ||
@@ -162,6 +249,79 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      let routedToValidationGate = false;
+      const connectedLocationIds: string[] = [];
+
+      for (let i = 0; i < incomingLocationIds.length; i++) {
+        const locId = incomingLocationIds[i];
+        const loc = foundLocations.find((l) => l.id === locId);
+        if (!loc) continue;
+
+        const baseContract =
+          body.contract_number?.trim() ||
+          `KTR-${new Date().getFullYear()}-${sierCode.slice(-3)}-${loc.sier_kavling_code}`;
+
+        // Check 1: Exact duplicate (locationId + tenantId + contractNumber)
+        const exactDup = loc.occupancies.find(
+          (o) =>
+            o.tenantId === tenant.id &&
+            o.contractNumber.toLowerCase() === baseContract.toLowerCase()
+        );
+        if (exactDup) {
+          throw new Error("DUPLICATE_ENTRY");
+        }
+
+        // Check 2: Occupied by another tenant -> route to MULTI_TENANT_KAVLING ValidationGate
+        const otherActive = loc.occupancies.find(
+          (o) => o.tenantId !== tenant.id
+        );
+        if (otherActive) {
+          routedToValidationGate = true;
+          await tx.validationGate.create({
+            data: {
+              submitted_by: auth.user.id,
+              source_division: auth.user.role as Role,
+              payload_json: {
+                location_id: loc.id,
+                sier_kavling_code: loc.sier_kavling_code,
+                existing_tenant_id: otherActive.tenant.id,
+                existing_tenant_code: otherActive.tenant.sier_tenant_code,
+                existing_tenant_name: otherActive.tenant.legal_name,
+                tenant_id: tenant.id,
+                proposed_tenant_code: tenant.sier_tenant_code,
+                proposed_tenant_name: tenant.legal_name,
+                contract_number: baseContract,
+                local_code: localCode,
+              } as unknown as Prisma.InputJsonObject,
+              conflict_type: ConflictType.MULTI_TENANT_KAVLING,
+              conflict_detail: `Kavling ${loc.sier_kavling_code} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${tenant.legal_name}.`,
+              status: ValidationStatus.PENDING,
+            },
+          });
+          continue;
+        }
+
+        // Direct vacant kavling occupancy
+        await tx.locationOccupancy.create({
+          data: {
+            locationId: loc.id,
+            tenantId: tenant.id,
+            contractNumber: baseContract,
+            occupancyRole:
+              body.occupancy_role ??
+              (connectedLocationIds.length === 0 ? "PRIMARY" : "EXPANSION"),
+            status: "ACTIVE",
+            startDate: new Date(),
+          },
+        });
+        connectedLocationIds.push(loc.id);
+
+        await tx.location.update({
+          where: { id: loc.id },
+          data: { occupancy_status: OccupancyStatus.OCCUPIED },
+        });
+      }
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
         action: "TENANT_CREATED",
@@ -175,41 +335,56 @@ export async function POST(req: NextRequest) {
           industry_sector: tenant.industry_sector,
           status: tenant.status,
           local_code_bisnis: localCode,
+          ...(connectedLocationIds.length > 0
+            ? { location_ids: connectedLocationIds }
+            : {}),
+          ...(routedToValidationGate
+            ? { multi_tenant_claim_pending: true }
+            : {}),
         },
       });
 
-      return tx.tenant.findUniqueOrThrow({
+      const hydrated = await tx.tenant.findUniqueOrThrow({
         where: { id: tenant.id },
-        include: {
-          locations: true,
-          code_mappings: true,
-          utility_records: true,
-        },
+        include: TENANT_INCLUDE,
       });
+
+      return { hydrated, routedToValidationGate };
     });
 
     return NextResponse.json<ApiResponse<TenantDTO>>(
       {
         success: true,
-        data: toTenantDTO(created),
+        data: toTenantDTO(outcome.hydrated),
+        ...(outcome.routedToValidationGate
+          ? {
+              meta: {
+                routed_to_validation_gate: true,
+                conflict_type: "MULTI_TENANT_KAVLING",
+              },
+            }
+          : {}),
         error: null,
       },
       { status: 201 }
     );
   } catch (err) {
+    const isDuplicateEntry =
+      err instanceof Error && err.message === "DUPLICATE_ENTRY";
     return NextResponse.json<ApiResponse<null>>(
       {
         success: false,
         data: null,
         error: {
-          code: "CREATE_TENANT_FAILED",
-          message:
-            err instanceof Error
+          code: isDuplicateEntry ? "DUPLICATE_ENTRY" : "CREATE_TENANT_FAILED",
+          message: isDuplicateEntry
+            ? "Kombinasi kavling, tenant, dan nomor kontrak sudah tercatat aktif."
+            : err instanceof Error
               ? err.message
               : "Gagal menyimpan Master Tenant.",
         },
       },
-      { status: 400 }
+      { status: isDuplicateEntry ? 409 : 400 }
     );
   }
 }

@@ -28,7 +28,7 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log("Starting SIER-OneData database seed...");
 
-  // 1. Seed 5 PIC Division Users
+  // 1. Seed 5 Official PIC Division Users
   const defaultPasswordHash = await bcrypt.hash("SierOneData2026!", 10);
 
   const usersSeed = [
@@ -59,7 +59,10 @@ async function main() {
     },
   ];
 
-  const usersByEmail = new Map<string, { id: string; email: string; role: Role }>();
+  const usersByEmail = new Map<
+    string,
+    { id: string; email: string; role: Role }
+  >();
 
   for (const userData of usersSeed) {
     const user = await prisma.user.upsert({
@@ -78,7 +81,11 @@ async function main() {
         is_active: true,
       },
     });
-    usersByEmail.set(user.email, { id: user.id, email: user.email, role: user.role });
+    usersByEmail.set(user.email, {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+    });
   }
 
   const adminIt = usersByEmail.get("admin.it@sier.id")!;
@@ -86,7 +93,7 @@ async function main() {
   const picAset = usersByEmail.get("pic.aset@sier.id")!;
   const picUtilitas = usersByEmail.get("pic.utilitas@sier.id")!;
 
-  // 2. Seed 5 Master Tenants (SIER-TNT-001 s/d SIER-TNT-005)
+  // 2. Seed 6 Master Tenants (SIER-TNT-001 s/d SIER-TNT-006)
   const tenantsSeed = [
     {
       sier_tenant_code: "SIER-TNT-001",
@@ -97,29 +104,36 @@ async function main() {
     },
     {
       sier_tenant_code: "SIER-TNT-002",
-      legal_name: "PT Surya Kemasan Plastindo",
-      nib_npwp: "02.345.678.9-609.000",
-      industry_sector: "Kemasan Plastik",
-      status: TenantStatus.ACTIVE,
-    },
-    {
-      sier_tenant_code: "SIER-TNT-003",
-      legal_name: "PT Farma Medika Jatim",
-      nib_npwp: "03.456.789.0-614.000",
-      industry_sector: "Farmasi",
-      status: TenantStatus.ACTIVE,
-    },
-    {
-      sier_tenant_code: "SIER-TNT-004",
-      legal_name: "PT Dingin Logistik Nusantara",
-      nib_npwp: "04.567.890.1-624.000",
+      legal_name: "PT Logistik Dingin Nusantara",
+      nib_npwp: "02.345.678.9-624.000",
       industry_sector: "Logistik Dingin",
       status: TenantStatus.ACTIVE,
     },
     {
+      sier_tenant_code: "SIER-TNT-003",
+      legal_name: "PT Karya Logam",
+      nib_npwp: "03.456.789.0-609.000",
+      industry_sector: "Manufaktur Logam",
+      status: TenantStatus.ACTIVE,
+    },
+    {
+      sier_tenant_code: "SIER-TNT-004",
+      legal_name: "PT Surya Kemasan Plastindo",
+      nib_npwp: "04.567.890.1-609.000",
+      industry_sector: "Kemasan Plastik",
+      status: TenantStatus.ACTIVE,
+    },
+    {
       sier_tenant_code: "SIER-TNT-005",
+      legal_name: "PT Farma Medika Jatim",
+      nib_npwp: "05.678.901.2-614.000",
+      industry_sector: "Farmasi",
+      status: TenantStatus.ACTIVE,
+    },
+    {
+      sier_tenant_code: "SIER-TNT-006",
       legal_name: "PT Prima Komponen Otomotif",
-      nib_npwp: "05.678.901.2-624.000",
+      nib_npwp: "06.789.012.3-624.000",
       industry_sector: "Otomotif Komponen",
       status: TenantStatus.ACTIVE,
     },
@@ -127,7 +141,13 @@ async function main() {
 
   const tenantsByCode = new Map<
     string,
-    { id: string; sier_tenant_code: string; legal_name: string; status: TenantStatus }
+    {
+      id: string;
+      sier_tenant_code: string;
+      legal_name: string;
+      nib_npwp: string | null;
+      status: TenantStatus;
+    }
   >();
 
   for (const tenantData of tenantsSeed) {
@@ -145,63 +165,62 @@ async function main() {
       id: tenant.id,
       sier_tenant_code: tenant.sier_tenant_code,
       legal_name: tenant.legal_name,
+      nib_npwp: tenant.nib_npwp,
       status: tenant.status,
     });
   }
 
-  const tenant1 = tenantsByCode.get("SIER-TNT-001")!;
-  const tenant2 = tenantsByCode.get("SIER-TNT-002")!;
-  const tenant3 = tenantsByCode.get("SIER-TNT-003")!;
-  const tenant4 = tenantsByCode.get("SIER-TNT-004")!;
-  const tenant5 = tenantsByCode.get("SIER-TNT-005")!;
+  const tenant1 = tenantsByCode.get("SIER-TNT-001")!; // PT Nusantara Pangan Sejahtera Tbk
+  const tenant2 = tenantsByCode.get("SIER-TNT-002")!; // PT Logistik Dingin Nusantara
+  const tenant3 = tenantsByCode.get("SIER-TNT-003")!; // PT Karya Logam
+  const tenant4 = tenantsByCode.get("SIER-TNT-004")!; // PT Surya Kemasan Plastindo
+  const tenant5 = tenantsByCode.get("SIER-TNT-005")!; // PT Farma Medika Jatim
+  const tenant6 = tenantsByCode.get("SIER-TNT-006")!; // PT Prima Komponen Otomotif
 
-  // 3. Seed 6 Kavling Locations (4 OCCUPIED, 1 RESERVED, 1 VACANT)
+  // 3. Seed 6 Kavling Locations (K-01..K-05 OCCUPIED, K-06 VACANT)
   const locationsSeed = [
     {
-      sier_kavling_code: "SIER-RKT-A01",
+      sier_kavling_code: "K-01",
       zone_block: "Rungkut Blok A",
       area_sqm: 4500,
       occupancy_status: OccupancyStatus.OCCUPIED,
-      tenant_id: tenant1.id,
     },
     {
-      sier_kavling_code: "SIER-RKT-A02",
+      sier_kavling_code: "K-02",
       zone_block: "Rungkut Blok A",
-      area_sqm: 3200,
-      occupancy_status: OccupancyStatus.OCCUPIED,
-      tenant_id: tenant2.id,
-    },
-    {
-      sier_kavling_code: "SIER-RKT-B04",
-      zone_block: "Rungkut Blok B",
-      area_sqm: 5800,
-      occupancy_status: OccupancyStatus.OCCUPIED,
-      tenant_id: tenant3.id,
-    },
-    {
-      sier_kavling_code: "SIER-BER-C01",
-      zone_block: "Berbek Blok C",
       area_sqm: 6400,
       occupancy_status: OccupancyStatus.OCCUPIED,
-      tenant_id: tenant4.id,
     },
     {
-      sier_kavling_code: "SIER-PIER-D02",
-      zone_block: "PIER Blok D",
-      area_sqm: 7500,
-      occupancy_status: OccupancyStatus.RESERVED,
-      tenant_id: tenant5.id,
+      sier_kavling_code: "K-03",
+      zone_block: "Rungkut Blok B",
+      area_sqm: 3200,
+      occupancy_status: OccupancyStatus.OCCUPIED,
     },
     {
-      sier_kavling_code: "SIER-PIER-D05",
+      sier_kavling_code: "K-04",
+      zone_block: "Berbek Blok C",
+      area_sqm: 5800,
+      occupancy_status: OccupancyStatus.OCCUPIED,
+    },
+    {
+      sier_kavling_code: "K-05",
+      zone_block: "Berbek Blok C",
+      area_sqm: 5200,
+      occupancy_status: OccupancyStatus.OCCUPIED,
+    },
+    {
+      sier_kavling_code: "K-06",
       zone_block: "PIER Blok D",
       area_sqm: 5000,
       occupancy_status: OccupancyStatus.VACANT,
-      tenant_id: null,
     },
   ];
 
-  const locationsByCode = new Map<string, { id: string; sier_kavling_code: string }>();
+  const locationsByCode = new Map<
+    string,
+    { id: string; sier_kavling_code: string }
+  >();
 
   for (const locData of locationsSeed) {
     const location = await prisma.location.upsert({
@@ -210,7 +229,6 @@ async function main() {
         zone_block: locData.zone_block,
         area_sqm: locData.area_sqm,
         occupancy_status: locData.occupancy_status,
-        tenant_id: locData.tenant_id,
       },
       create: locData,
     });
@@ -220,69 +238,195 @@ async function main() {
     });
   }
 
-  const locRktA01 = locationsByCode.get("SIER-RKT-A01")!;
-  const locRktA02 = locationsByCode.get("SIER-RKT-A02")!;
-  const locRktB04 = locationsByCode.get("SIER-RKT-B04")!;
-  const locBerC01 = locationsByCode.get("SIER-BER-C01")!;
+  const locK01 = locationsByCode.get("K-01")!;
+  const locK02 = locationsByCode.get("K-02")!;
+  const locK03 = locationsByCode.get("K-03")!;
+  const locK04 = locationsByCode.get("K-04")!;
+  const locK05 = locationsByCode.get("K-05")!;
 
-  // 4. Seed 9 Code Mappings (demonstrating cross-division data silo naming variations)
+  // 4. Seed LocationOccupancy pivot rows (Many-to-Many Scenarios 1 & 2 + baseline)
+  const occupanciesSeed = [
+    // Baseline K-01 occupied by PT Surya Kemasan Plastindo (subject of PENDING MULTI_TENANT_KAVLING claim in ValidationGate)
+    {
+      locationId: locK01.id,
+      tenantId: tenant4.id,
+      contractNumber: "KTR-2024-001",
+      occupancyRole: "PRIMARY",
+      status: "ACTIVE",
+      startDate: new Date("2024-01-15T00:00:00.000Z"),
+    },
+    // Scenario 1: 1 Kavling > 1 Tenant (K-02 shared by PT Nusantara Pangan Sejahtera Tbk & PT Logistik Dingin Nusantara)
+    {
+      locationId: locK02.id,
+      tenantId: tenant1.id,
+      contractNumber: "KTR-2024-010",
+      occupancyRole: "PRIMARY",
+      status: "ACTIVE",
+      startDate: new Date("2024-03-01T00:00:00.000Z"),
+    },
+    {
+      locationId: locK02.id,
+      tenantId: tenant2.id,
+      contractNumber: "KTR-2025-044",
+      occupancyRole: "CO_TENANT",
+      status: "ACTIVE",
+      startDate: new Date("2025-02-01T00:00:00.000Z"),
+    },
+    // Baseline K-03 occupied by PT Prima Komponen Otomotif
+    {
+      locationId: locK03.id,
+      tenantId: tenant6.id,
+      contractNumber: "KTR-2024-015",
+      occupancyRole: "PRIMARY",
+      status: "ACTIVE",
+      startDate: new Date("2024-04-01T00:00:00.000Z"),
+    },
+    // Scenario 2: 1 Tenant > 1 Kavling (PT Karya Logam occupies K-04 PRIMARY & K-05 EXPANSION)
+    {
+      locationId: locK04.id,
+      tenantId: tenant3.id,
+      contractNumber: "KTR-2023-008",
+      occupancyRole: "PRIMARY",
+      status: "ACTIVE",
+      startDate: new Date("2023-06-01T00:00:00.000Z"),
+    },
+    {
+      locationId: locK05.id,
+      tenantId: tenant3.id,
+      contractNumber: "KTR-2026-019",
+      occupancyRole: "EXPANSION",
+      status: "ACTIVE",
+      startDate: new Date("2026-01-10T00:00:00.000Z"),
+    },
+  ];
+
+  for (const occ of occupanciesSeed) {
+    await prisma.locationOccupancy.upsert({
+      where: {
+        locationId_tenantId_contractNumber: {
+          locationId: occ.locationId,
+          tenantId: occ.tenantId,
+          contractNumber: occ.contractNumber,
+        },
+      },
+      update: {
+        occupancyRole: occ.occupancyRole,
+        status: occ.status,
+        startDate: occ.startDate,
+      },
+      create: occ,
+    });
+  }
+
+  // 5. Seed Code Mappings across 3 operational divisions (T-xx, AST-xx, UT-xx)
   const codeMappingsSeed = [
-    // Tenant 1: PT Nusantara Pangan Sejahtera Tbk
     {
       tenant_id: tenant1.id,
       division: Division.BISNIS,
-      local_code: "CRM-NPS-001",
+      local_code: "T-01",
       local_name_alias: "PT. Nusantara Pangan Sejahtera Tbk",
     },
     {
       tenant_id: tenant1.id,
       division: Division.ASET,
-      local_code: "AST-RKT-A01-01",
+      local_code: "AST-01",
       local_name_alias: "PT NUSANTARA PANGAN",
     },
     {
       tenant_id: tenant1.id,
       division: Division.UTILITAS,
-      local_code: "UTL-NPS-101",
+      local_code: "UT-01",
       local_name_alias: "Nusantara Pangan Ind.",
     },
-    // Tenant 2: PT Surya Kemasan Plastindo
     {
       tenant_id: tenant2.id,
       division: Division.BISNIS,
-      local_code: "CRM-SKP-002",
+      local_code: "T-02",
+      local_name_alias: "PT Logistik Dingin Nusantara",
+    },
+    {
+      tenant_id: tenant2.id,
+      division: Division.ASET,
+      local_code: "AST-02",
+      local_name_alias: "LOGISTIK DINGIN NUSANTARA",
+    },
+    {
+      tenant_id: tenant2.id,
+      division: Division.UTILITAS,
+      local_code: "UT-02",
+      local_name_alias: "Logistik Dingin",
+    },
+    {
+      tenant_id: tenant3.id,
+      division: Division.BISNIS,
+      local_code: "T-03",
+      local_name_alias: "PT Karya Logam",
+    },
+    {
+      tenant_id: tenant3.id,
+      division: Division.ASET,
+      local_code: "AST-03",
+      local_name_alias: "KARYA LOGAM PT",
+    },
+    {
+      tenant_id: tenant3.id,
+      division: Division.UTILITAS,
+      local_code: "UT-03",
+      local_name_alias: "Karya Logam Ind.",
+    },
+    {
+      tenant_id: tenant4.id,
+      division: Division.BISNIS,
+      local_code: "T-04",
       local_name_alias: "PT. Surya Kemasan Plastindo",
     },
     {
-      tenant_id: tenant2.id,
+      tenant_id: tenant4.id,
       division: Division.ASET,
-      local_code: "AST-RKT-A02-02",
+      local_code: "AST-04",
       local_name_alias: "SURYA KEMASAN PLSTK",
     },
     {
-      tenant_id: tenant2.id,
+      tenant_id: tenant4.id,
       division: Division.UTILITAS,
-      local_code: "UTL-SKP-102",
+      local_code: "UT-04",
       local_name_alias: "Surya Kemasan Rungkut",
     },
-    // Tenant 3: PT Farma Medika Jatim
     {
-      tenant_id: tenant3.id,
+      tenant_id: tenant5.id,
       division: Division.BISNIS,
-      local_code: "CRM-FMJ-003",
+      local_code: "T-05",
       local_name_alias: "PT Farma Medika Jatim",
     },
     {
-      tenant_id: tenant3.id,
+      tenant_id: tenant5.id,
       division: Division.ASET,
-      local_code: "AST-RKT-B04-03",
+      local_code: "AST-05",
       local_name_alias: "FARMA MEDIKA JATIM PT",
     },
     {
-      tenant_id: tenant3.id,
+      tenant_id: tenant5.id,
       division: Division.UTILITAS,
-      local_code: "UTL-FMJ-103",
+      local_code: "UT-05",
       local_name_alias: "Farma Medika Ind.",
+    },
+    {
+      tenant_id: tenant6.id,
+      division: Division.BISNIS,
+      local_code: "T-06",
+      local_name_alias: "PT Prima Komponen Otomotif",
+    },
+    {
+      tenant_id: tenant6.id,
+      division: Division.ASET,
+      local_code: "AST-06",
+      local_name_alias: "PRIMA KOMPONEN",
+    },
+    {
+      tenant_id: tenant6.id,
+      division: Division.UTILITAS,
+      local_code: "UT-06",
+      local_name_alias: "Prima Komponen Oto",
     },
   ];
 
@@ -302,54 +446,54 @@ async function main() {
     });
   }
 
-  // 5. Seed 6 Utility Records for billing_period "2026-11"
+  // 6. Seed 6 Utility Records for billing_period "2026-11"
   const utilityRecordsSeed = [
     {
       tenant_id: tenant1.id,
-      location_id: locRktA01.id,
+      location_id: locK02.id,
       utility_type: UtilityType.WATER,
-      meter_number: "MTR-WTR-RKT-A01",
+      meter_number: "MTR-WTR-K02-01",
       monthly_usage: 1850.5,
       billing_period: "2026-11",
     },
     {
       tenant_id: tenant1.id,
-      location_id: locRktA01.id,
+      location_id: locK02.id,
       utility_type: UtilityType.ELECTRICITY,
-      meter_number: "MTR-ELC-RKT-A01",
+      meter_number: "MTR-ELC-K02-01",
       monthly_usage: 48200.0,
       billing_period: "2026-11",
     },
     {
       tenant_id: tenant2.id,
-      location_id: locRktA02.id,
+      location_id: locK02.id,
+      utility_type: UtilityType.ELECTRICITY,
+      meter_number: "MTR-ELC-K02-02",
+      monthly_usage: 39450.5,
+      billing_period: "2026-11",
+    },
+    {
+      tenant_id: tenant4.id,
+      location_id: locK01.id,
       utility_type: UtilityType.IPAL,
-      meter_number: "MTR-IPL-RKT-A02",
+      meter_number: "MTR-IPL-K01-01",
       monthly_usage: 940.2,
       billing_period: "2026-11",
     },
     {
       tenant_id: tenant3.id,
-      location_id: locRktB04.id,
+      location_id: locK04.id,
       utility_type: UtilityType.WATER,
-      meter_number: "MTR-WTR-RKT-B04",
+      meter_number: "MTR-WTR-K04-01",
       monthly_usage: 1260.0,
       billing_period: "2026-11",
     },
     {
       tenant_id: tenant3.id,
-      location_id: locRktB04.id,
-      utility_type: UtilityType.IPAL,
-      meter_number: "MTR-IPL-RKT-B04",
-      monthly_usage: 615.8,
-      billing_period: "2026-11",
-    },
-    {
-      tenant_id: tenant4.id,
-      location_id: locBerC01.id,
+      location_id: locK05.id,
       utility_type: UtilityType.ELECTRICITY,
-      meter_number: "MTR-ELC-BER-C01",
-      monthly_usage: 73450.5,
+      meter_number: "MTR-ELC-K05-01",
+      monthly_usage: 24600.0,
       billing_period: "2026-11",
     },
   ];
@@ -372,40 +516,44 @@ async function main() {
     });
   }
 
-  // 6. Seed 3 Validation Gates with deterministic IDs
+  // 7. Seed Validation Gates including Scenario 3 (PENDING claim on occupied K-01 by different company)
   const validationGatesSeed = [
     {
-      id: "vg-seed-001",
-      submitted_by: picBisnis.id,
-      source_division: Role.BISNIS,
+      id: "vg-seed-multi-001",
+      submitted_by: picAset.id,
+      source_division: Role.ASET,
       payload_json: {
-        local_code: "CRM-NPS-NEW",
-        legal_name: "PT. NUSANTARA PANGAN SEJAHTERA",
-        nib_npwp: "01.234.567.8-609.000",
-        industry_sector: "Makanan & Minuman",
-        sier_kavling_code: "SIER-RKT-A01",
+        location_id: locK01.id,
+        sier_kavling_code: "K-01",
+        existing_tenant_id: tenant4.id,
+        existing_tenant_code: tenant4.sier_tenant_code,
+        existing_tenant_name: tenant4.legal_name,
+        tenant_id: tenant5.id,
+        proposed_tenant_code: tenant5.sier_tenant_code,
+        proposed_tenant_name: tenant5.legal_name,
+        contract_number: "KTR-2026-088",
+        local_code: "AST-05",
       } satisfies Prisma.InputJsonObject,
-      conflict_type: ConflictType.DUPLICATE_TENANT,
-      conflict_detail:
-        "Variasi nama 'PT. NUSANTARA PANGAN SEJAHTERA' dan NIB/NPWP cocok dengan master tenant SIER-TNT-001 (PT Nusantara Pangan Sejahtera Tbk).",
+      conflict_type: ConflictType.MULTI_TENANT_KAVLING,
+      conflict_detail: `Kavling K-01 saat ini ditempati oleh ${tenant4.legal_name}. Pengajuan baru masuk untuk ${tenant5.legal_name}.`,
       status: ValidationStatus.PENDING,
       reviewed_by: null,
       reviewed_at: null,
     },
     {
-      id: "vg-seed-002",
-      submitted_by: picAset.id,
-      source_division: Role.ASET,
+      id: "vg-seed-001",
+      submitted_by: picBisnis.id,
+      source_division: Role.BISNIS,
       payload_json: {
-        sier_kavling_code: "SIER-RKT-A01",
-        proposed_tenant_code: "SIER-TNT-005",
-        proposed_tenant_name: "PT Prima Komponen Otomotif",
-        requested_occupancy_status: "OCCUPIED",
-        contract_ref: "SPK-ASET-2026-118",
+        local_code: "T-01-ALT",
+        sier_tenant_code: tenant1.sier_tenant_code,
+        legal_name: "Nusantara Pangan Sejahtera Tbk Cabang",
+        nib_npwp: tenant1.nib_npwp,
+        industry_sector: "Makanan & Minuman",
+        sier_kavling_code: "K-02",
       } satisfies Prisma.InputJsonObject,
-      conflict_type: ConflictType.DOUBLE_KAVLING,
-      conflict_detail:
-        "Kavling SIER-RKT-A01 sudah berstatus OCCUPIED oleh tenant SIER-TNT-001 (PT Nusantara Pangan Sejahtera Tbk).",
+      conflict_type: ConflictType.DUPLICATE_TENANT,
+      conflict_detail: `Variasi nama 'Nusantara Pangan Sejahtera Tbk Cabang' cocok dengan master tenant ${tenant1.sier_tenant_code} (${tenant1.legal_name}).`,
       status: ValidationStatus.PENDING,
       reviewed_by: null,
       reviewed_at: null,
@@ -415,11 +563,11 @@ async function main() {
       submitted_by: picUtilitas.id,
       source_division: Role.UTILITAS,
       payload_json: {
-        sier_tenant_code: "SIER-TNT-004",
-        sier_kavling_code: "SIER-BER-C01",
-        utility_type: "ELECTRICITY",
-        meter_number: "MTR-ELC-BER-C01",
-        monthly_usage: 73450.5,
+        sier_tenant_code: tenant3.sier_tenant_code,
+        sier_kavling_code: "K-04",
+        utility_type: "WATER",
+        meter_number: "MTR-WTR-K04-01",
+        monthly_usage: 1260.0,
         billing_period: "2026-11",
       } satisfies Prisma.InputJsonObject,
       conflict_type: ConflictType.NONE,
@@ -447,7 +595,7 @@ async function main() {
     });
   }
 
-  // 7. Seed 3 Audit Logs with real HMAC-SHA256 hashes
+  // 8. Seed Audit Logs with real HMAC-SHA256 hashes
   const auditLogsSeed: Array<{
     id: string;
     actor_id: string;
@@ -459,7 +607,7 @@ async function main() {
   }> = [
     {
       id: "aud-seed-001",
-      actor_id: adminIt.id,
+      actor_id: picBisnis.id,
       action: "TENANT_CREATED",
       entity_type: "Tenant",
       entity_id: tenant1.id,
@@ -475,15 +623,16 @@ async function main() {
       actor_id: picAset.id,
       action: "LOCATION_ASSIGNED",
       entity_type: "Location",
-      entity_id: locRktA01.id,
+      entity_id: locK02.id,
       before_json: {
         occupancy_status: OccupancyStatus.VACANT,
-        tenant_id: null,
       },
       after_json: {
-        sier_kavling_code: locRktA01.sier_kavling_code,
+        sier_kavling_code: locK02.sier_kavling_code,
         occupancy_status: OccupancyStatus.OCCUPIED,
         tenant_id: tenant1.id,
+        contractNumber: "KTR-2024-010",
+        occupancyRole: "PRIMARY",
       },
     },
     {
@@ -514,7 +663,9 @@ async function main() {
 
     const hmacHash = generateAuditHmac(hmacPayload);
     if (!verifyAuditHmac(hmacPayload, hmacHash)) {
-      throw new Error(`HMAC verification failed for seed audit log ${audit.id}`);
+      throw new Error(
+        `HMAC verification failed for seed audit log ${audit.id}`
+      );
     }
 
     await prisma.auditLog.upsert({
@@ -545,6 +696,7 @@ async function main() {
     userCount,
     tenantCount,
     locationCount,
+    occupancyCount,
     codeMappingCount,
     utilityRecordCount,
     validationGateCount,
@@ -553,6 +705,7 @@ async function main() {
     prisma.user.count(),
     prisma.tenant.count(),
     prisma.location.count(),
+    prisma.locationOccupancy.count(),
     prisma.codeMapping.count(),
     prisma.utilityRecord.count(),
     prisma.validationGate.count(),
@@ -563,10 +716,13 @@ async function main() {
   console.log(`- users: ${userCount}`);
   console.log(`- tenants: ${tenantCount}`);
   console.log(`- locations: ${locationCount}`);
+  console.log(`- location_occupancies: ${occupancyCount}`);
   console.log(`- code_mappings: ${codeMappingCount}`);
   console.log(`- utility_records: ${utilityRecordCount}`);
   console.log(`- validation_gates: ${validationGateCount}`);
-  console.log(`- audit_logs: ${auditLogCount} (all HMAC-SHA256 verified VALID)`);
+  console.log(
+    `- audit_logs: ${auditLogCount} (all HMAC-SHA256 verified VALID)`
+  );
 }
 
 main()

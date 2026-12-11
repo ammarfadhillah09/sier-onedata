@@ -4,6 +4,7 @@ import type {
   ActivationTokenInfoDTO,
   ApiResponse,
   AuditLogDTO,
+  CreateLocationRequest,
   CreateTenantRequest,
   CreatedUserWithActivationDTO,
   CreateUserRequest,
@@ -65,7 +66,10 @@ export function createTenant(
 
 export function updateTenant(
   id: string,
-  input: Partial<CreateTenantRequest>
+  input: Partial<CreateTenantRequest> & {
+    add_location_ids?: string[];
+    remove_location_ids?: string[];
+  }
 ): Promise<TenantDTO> {
   return apiFetch<TenantDTO>(`/api/tenants/${id}`, {
     method: "PATCH",
@@ -79,14 +83,17 @@ export function getLocations(): Promise<LocationDTO[]> {
   return apiFetch<LocationDTO[]>("/api/locations");
 }
 
-export function createLocation(input: {
-  sier_kavling_code: string;
-  zone_block: string;
-  area_sqm: number;
-  occupancy_status: OccupancyStatus;
-  tenant_id?: string | null;
-  local_code_aset?: string | null;
-}): Promise<LocationDTO> {
+export function createLocation(
+  input: CreateLocationRequest | {
+    sier_kavling_code: string;
+    zone_block: string;
+    area_sqm: number;
+    occupancy_status: OccupancyStatus;
+    tenant_id?: string | null;
+    tenant_ids?: string[];
+    local_code_aset?: string | null;
+  }
+): Promise<LocationDTO> {
   return apiFetch<LocationDTO>("/api/locations", {
     method: "POST",
     body: JSON.stringify(input),
@@ -160,7 +167,7 @@ export function commitValidatedRows(
 
 export function reviewValidation(
   id: string,
-  input: ReviewValidationRequest & { resolved_kavling?: string }
+  input: ReviewValidationRequest
 ): Promise<ValidationGateDTO> {
   return apiFetch<ValidationGateDTO>(`/api/validations/${id}`, {
     method: "PATCH",
