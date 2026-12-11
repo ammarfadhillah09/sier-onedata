@@ -73,6 +73,25 @@ export function canAccessGovernance(role?: Role | null): boolean {
   return role === "IT_ADMIN";
 }
 
+export function canAccessValidationGate(role?: Role | null): boolean {
+  return (
+    role === "BISNIS" ||
+    role === "ASET" ||
+    role === "UTILITAS" ||
+    role === "IT_ADMIN"
+  );
+}
+
+export function canAccessRoute(href: string, role?: Role | null): boolean {
+  if (href === "/tata-kelola" || href.startsWith("/tata-kelola/")) {
+    return canAccessGovernance(role);
+  }
+  if (href === "/validation-gate" || href.startsWith("/validation-gate/")) {
+    return canAccessValidationGate(role);
+  }
+  return Boolean(role);
+}
+
 export function canCommitValidation(role?: Role | null): boolean {
   return role === "BISNIS" || role === "ASET" || role === "UTILITAS";
 }

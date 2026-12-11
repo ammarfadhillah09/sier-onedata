@@ -22,7 +22,12 @@ import { UtilityTab } from "@/components/master-data/UtilityTab";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { useData } from "@/context/DataContext";
-import { canEditLocation, canEditTenant, canEditUtility } from "@/lib/rbac";
+import {
+  canAccessValidationGate,
+  canEditLocation,
+  canEditTenant,
+  canEditUtility,
+} from "@/lib/rbac";
 import type { LocationDTO, TenantDTO, UtilityRecordDTO } from "@/types/api";
 import type { MasterDataTab } from "@/types/frontend";
 
@@ -173,13 +178,15 @@ function StandardMasterDataPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <Link
-                  href="/validation-gate"
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 px-4 py-2.5 text-sm font-semibold transition-colors"
-                >
-                  <FileSpreadsheet className="h-4 w-4 text-[#0B4A82]" />
-                  <span>Impor Excel (.xlsx)</span>
-                </Link>
+                {canAccessValidationGate(user?.role) && (
+                  <Link
+                    href="/validation-gate"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 px-4 py-2.5 text-sm font-semibold transition-colors"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-[#0B4A82]" />
+                    <span>Impor Excel (.xlsx)</span>
+                  </Link>
+                )}
                 {canAddCurrentTab ? (
                   <button
                     type="button"

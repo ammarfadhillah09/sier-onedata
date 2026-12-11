@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,7 +20,7 @@ import {
 import { BisnisValidationGateView } from "@/components/bisnis/BisnisValidationGateView";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
-import { canCommitValidation } from "@/lib/rbac";
+import { canAccessValidationGate, canCommitValidation } from "@/lib/rbac";
 import {
   applyNormalizeAll,
   applyNormalizeRow,
@@ -34,6 +35,33 @@ type FilterMode = "ALL" | "VALID" | "NEEDS_FIX";
 
 export default function ValidationGatePage() {
   const { user } = useAuth();
+
+  if (user && !canAccessValidationGate(user.role)) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center max-w-xl mx-auto mt-8 shadow-2xs">
+        <div className="h-14 w-14 rounded-2xl bg-slate-900 text-amber-300 flex items-center justify-center mx-auto">
+          <Lock className="h-7 w-7" />
+        </div>
+        <h2 className="mt-4 text-lg font-bold text-[#083B70]">
+          Akses Terbatas
+        </h2>
+        <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+          Halaman <strong>Validation &amp; Conflict Gate</strong> hanya tersedia
+          untuk <strong>Divisi Bisnis</strong>, <strong>Divisi Aset</strong>,{" "}
+          <strong>Divisi Utilitas</strong>, dan <strong>Divisi IT</strong> sesuai
+          pemisahan hak akses RBAC.
+        </p>
+        <div className="mt-6 flex justify-center">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-xs font-semibold transition-colors"
+          >
+            Kembali ke Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (user?.role === "BISNIS") {
     return <BisnisValidationGateView />;

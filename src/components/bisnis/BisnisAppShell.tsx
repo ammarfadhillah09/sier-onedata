@@ -8,7 +8,7 @@ import { SierLogoMark } from "@/components/bisnis/SierLogoMark";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { useData } from "@/context/DataContext";
-import { ROLE_META } from "@/lib/rbac";
+import { ROLE_META, canAccessRoute } from "@/lib/rbac";
 import type { UserDTO } from "@/types/api";
 
 const BISNIS_NAV_ITEMS = [
@@ -71,6 +71,9 @@ export function BisnisAppShell({
 
   const displayName = user.full_name.split("(")[0].trim();
   const initials = getInitials(user.full_name);
+  const visibleNavItems = BISNIS_NAV_ITEMS.filter((item) =>
+    canAccessRoute(item.href, user.role)
+  );
 
   const handleLogout = async () => {
     await logout();
@@ -99,7 +102,7 @@ export function BisnisAppShell({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {BISNIS_NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           const showBadge =

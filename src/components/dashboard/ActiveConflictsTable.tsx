@@ -7,10 +7,12 @@ import type { DashboardStats } from "@/types/frontend";
 
 interface ActiveConflictsTableProps {
   activeConflicts: DashboardStats["activeConflicts"];
+  canOpenValidationGate?: boolean;
 }
 
 export function ActiveConflictsTable({
   activeConflicts,
+  canOpenValidationGate = true,
 }: ActiveConflictsTableProps) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -24,13 +26,15 @@ export function ActiveConflictsTable({
             &amp; Conflict Gate
           </p>
         </div>
-        <Link
-          href="/validation-gate"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B4A82] hover:underline shrink-0"
-        >
-          <span>Buka Validation &amp; Conflict Gate</span>
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        {canOpenValidationGate && (
+          <Link
+            href="/validation-gate"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B4A82] hover:underline shrink-0"
+          >
+            <span>Buka Validation &amp; Conflict Gate</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
       </div>
 
       {activeConflicts.length === 0 ? (
@@ -79,13 +83,19 @@ export function ActiveConflictsTable({
                     </span>
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <Link
-                      href="/validation-gate"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B4A82] hover:bg-[#083B70] text-white px-3.5 py-2 text-xs font-semibold transition-colors"
-                    >
-                      Tinjau
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    {canOpenValidationGate ? (
+                      <Link
+                        href="/validation-gate"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B4A82] hover:bg-[#083B70] text-white px-3.5 py-2 text-xs font-semibold transition-colors"
+                      >
+                        Tinjau
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+                        Dipantau (Read-Only)
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}

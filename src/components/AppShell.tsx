@@ -10,7 +10,6 @@ import {
   FileSpreadsheet,
   History,
   LayoutDashboard,
-  Lock,
   LogOut,
   Menu,
   RefreshCw,
@@ -22,7 +21,7 @@ import { BisnisAppShell } from "@/components/bisnis/BisnisAppShell";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
-import { ROLE_META, canAccessGovernance } from "@/lib/rbac";
+import { ROLE_META, canAccessRoute } from "@/lib/rbac";
 import type { UserDTO } from "@/types/api";
 
 const NAV_ITEMS = [
@@ -30,31 +29,26 @@ const NAV_ITEMS = [
     href: "/dashboard",
     label: "Dashboard Eksekutif",
     icon: LayoutDashboard,
-    itOnly: false,
   },
   {
     href: "/master-data",
     label: "Direktori Data Induk",
     icon: Database,
-    itOnly: false,
   },
   {
     href: "/validation-gate",
     label: "Validation & Conflict Gate",
     icon: FileSpreadsheet,
-    itOnly: false,
   },
   {
     href: "/audit-logs",
     label: "Riwayat Audit Log",
     icon: History,
-    itOnly: false,
   },
   {
     href: "/tata-kelola",
     label: "Kamus Data & API",
     icon: Settings2,
-    itOnly: true,
   },
 ];
 
@@ -143,6 +137,9 @@ function StandardAppShell({
 
   const displayName = user.full_name.split("(")[0].trim();
   const initials = getInitials(user.full_name);
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    canAccessRoute(item.href, user.role)
+  );
 
   const handleLogout = async () => {
     await logout();
@@ -186,11 +183,10 @@ function StandardAppShell({
         <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Menu Utama
         </p>
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const restricted = item.itOnly && !canAccessGovernance(user.role);
           const showConflictBadge =
             item.href === "/validation-gate" && totalConflictBadge > 0;
 
@@ -202,9 +198,7 @@ function StandardAppShell({
               className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 active
                   ? "bg-[#0B4A82] text-white shadow-xs"
-                  : restricted
-                    ? "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-                    : "text-slate-700 hover:bg-slate-100 hover:text-[#083B70]"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-[#083B70]"
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
@@ -212,9 +206,7 @@ function StandardAppShell({
                   className={`h-4 w-4 shrink-0 ${
                     active
                       ? "text-white"
-                      : restricted
-                        ? "text-slate-400"
-                        : "text-slate-500 group-hover:text-[#0B4A82]"
+                      : "text-slate-500 group-hover:text-[#0B4A82]"
                   }`}
                 />
                 <span className="truncate">{item.label}</span>
@@ -229,13 +221,6 @@ function StandardAppShell({
                 >
                   {totalConflictBadge}
                 </span>
-              )}
-              {restricted && (
-                <Lock
-                  className={`ml-2 h-3.5 w-3.5 shrink-0 ${
-                    active ? "text-white/80" : "text-slate-400"
-                  }`}
-                />
               )}
             </Link>
           );

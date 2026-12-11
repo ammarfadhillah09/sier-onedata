@@ -12,6 +12,7 @@ import { ZoneDistributionCard } from "@/components/dashboard/ZoneDistributionCar
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { exportDashboardExcel, exportDashboardPdf } from "@/lib/exporters";
+import { canAccessValidationGate } from "@/lib/rbac";
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -37,6 +38,8 @@ function StandardDashboardPage() {
   const [includeSummary, setIncludeSummary] = useState(true);
   const [includeCompliance, setIncludeCompliance] = useState(true);
   const [includeTenants, setIncludeTenants] = useState(true);
+
+  const canOpenValidationGate = canAccessValidationGate(user?.role);
 
   const handleExportExcel = () => {
     exportDashboardExcel(
@@ -100,6 +103,7 @@ function StandardDashboardPage() {
       <ExecutiveKpiCards
         dashboardStats={dashboardStats}
         loading={loading}
+        canOpenValidationGate={canOpenValidationGate}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -109,7 +113,10 @@ function StandardDashboardPage() {
         <ZoneDistributionCard locations={locations} loading={loading} />
       </div>
 
-      <ActiveConflictsTable activeConflicts={dashboardStats.activeConflicts} />
+      <ActiveConflictsTable
+        activeConflicts={dashboardStats.activeConflicts}
+        canOpenValidationGate={canOpenValidationGate}
+      />
 
       {reportModalOpen && (
         <ReportPreviewModal
