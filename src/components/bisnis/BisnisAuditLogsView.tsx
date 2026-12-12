@@ -11,7 +11,7 @@ import {
   resolveAuditEntity,
   summarizeAuditChangesPlainText,
 } from "@/lib/audit-format";
-import { exportAuditLogsCsv, exportAuditLogsPdf } from "@/lib/exporters";
+import { exportAuditLogsExcel, exportAuditLogsPdf } from "@/lib/exporters";
 import { getRoleLabel } from "@/lib/rbac";
 import type { AuditLogDTO } from "@/types/api";
 
@@ -27,6 +27,7 @@ export function BisnisAuditLogsView() {
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<AuditLogDTO | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   const auditLookup = useMemo(
     () =>
@@ -134,16 +135,22 @@ export function BisnisAuditLogsView() {
     };
   }, [selectedLog, auditLookup]);
 
-  const handleExportCsv = () => {
-    exportAuditLogsCsv(filteredLogs, {
-      tenants,
-      locations,
-      utilities,
-      users,
-      validations,
-    });
-    setExportNotice("Berhasil mengunduh SIER-OneData_Audit_Log.csv");
-    setTimeout(() => setExportNotice(null), 3500);
+  const handleExportExcel = async () => {
+    if (exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      const downloadedName = await exportAuditLogsExcel(filteredLogs, {
+        tenants,
+        locations,
+        utilities,
+        users,
+        validations,
+      });
+      setExportNotice(`Berhasil mengunduh ${downloadedName}`);
+      setTimeout(() => setExportNotice(null), 3500);
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   const handleExportPdf = () => {
@@ -179,10 +186,11 @@ export function BisnisAuditLogsView() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3.5 py-2 text-[12px] font-semibold text-[#0F172A] transition-colors"
+            disabled={exportingExcel}
+            onClick={() => void handleExportExcel()}
+            className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] px-3.5 py-2 text-[12px] font-semibold text-[#15803D] transition-colors disabled:opacity-60"
           >
-            Ekspor Log Audit (.csv)
+            {exportingExcel ? "Menyiapkan Excel..." : "Ekspor Excel (.xlsx)"}
           </button>
           <button
             type="button"

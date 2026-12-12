@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { generateAuditHmac } from "@/lib/audit";
+import { generateAuditHmac, generateNextAuditId } from "@/lib/audit";
 import type { ApiResponse, Role, UserDTO } from "@/types/api";
 
 export const SESSION_COOKIE_NAME = "sier_session";
@@ -237,21 +237,46 @@ export async function writeAuditLog(
     after_json: params.after_json,
   });
 
-  return tx.auditLog.create({
-    data: {
-      actor_id: params.actor_id,
-      action: params.action,
-      entity_type: params.entity_type,
-      entity_id: params.entity_id,
-      before_json:
-        params.before_json === null
-          ? Prisma.DbNull
-          : (params.before_json as Prisma.InputJsonObject),
-      after_json:
-        params.after_json === null
-          ? Prisma.DbNull
-          : (params.after_json as Prisma.InputJsonObject),
-      hmac_hash: hmacHash,
-    },
-  });
+  const payloadData = {
+    actor_id: params.actor_id,
+    action: params.action,
+    entity_type: params.entity_type,
+    entity_id: params.entity_id,
+    before_json:
+      params.before_json === null
+        ? Prisma.DbNull
+        : (params.before_json as Prisma.InputJsonObject),
+    after_json:
+      params.after_json === null
+        ? Prisma.DbNull
+        : (params.after_json as Prisma.InputJsonObject),
+    hmac_hash: hmacHash,
+  };
+
+  const id = await generateNextAuditId(tx);
+
+  try {
+    return await tx.auditLog.create({
+      data: {
+        id,
+        ...payloadData,
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      const fallbackId = await generateNextAuditId(tx, {
+        withCollisionSuffix: true,
+      });
+      return tx.auditLog.create({
+        data: {
+          id: fallbackId,
+          ...payloadData,
+        },
+      });
+    }
+    throw err;
+  }
 }

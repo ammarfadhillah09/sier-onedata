@@ -5,6 +5,7 @@ import { buildDashboardExcelWorkbook } from "@/lib/excel-workbook";
 import {
   type AuditLookupInput,
   buildAuditLookup,
+  computeAuditFieldDiffs,
   getAuditActionMeta,
   resolveAuditEntity,
   summarizeAuditChangesPlainText,
@@ -225,82 +226,573 @@ export function exportDashboardPdf(
   doc.save("SIER-OneData_Laporan_Eksekutif.pdf");
 }
 
-function escapeCsvCell(value: unknown): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  const singleLine = raw.replace(/\r?\n/g, " ");
-  const escaped = singleLine.replace(/"/g, '""');
-  return `"${escaped}"`;
+function formatWibDateStamp(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}${month}${day}`;
 }
 
-export function exportAuditLogsCsv(
+function formatWibDateTime(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === "string" ? new Date(isoOrDate) : isoOrDate;
+  if (Number.isNaN(d.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(d);
+}
+
+function estimateWrappedLines(text: string, maxCharsPerLine: number): number {
+  if (!text) return 1;
+  const capacity = Math.max(1, maxCharsPerLine);
+  const paragraphs = text.split(/\r?\n/);
+  let totalLines = 0;
+  for (const line of paragraphs) {
+    totalLines += Math.max(1, Math.ceil(line.length / capacity));
+  }
+  return Math.max(1, totalLines);
+}
+
+function formatAuditChangesMultiline(
+  log: AuditLogDTO,
+  lookup: ReturnType<typeof buildAuditLookup>
+): string {
+  const diffs = computeAuditFieldDiffs(log, lookup, {
+    includeUnchanged: false,
+    asciiOnly: false,
+  });
+
+  if (diffs.length === 0) {
+    return "Tidak ada perubahan atribut";
+  }
+
+  return diffs
+    .map((d) => {
+      if (d.changeKind === "added" && !log.before_json) {
+        return `${d.label}: ${d.afterDisplay}`;
+      }
+      if (d.changeKind === "removed" && !log.after_json) {
+        return `${d.label}: ${d.beforeDisplay} (dihapus)`;
+      }
+      return `${d.label}: ${d.beforeDisplay} -> ${d.afterDisplay}`;
+    })
+    .join("\n");
+}
+
+export async function exportAuditLogsExcel(
   logs: AuditLogDTO[],
   lookupInput?: AuditLookupInput
-): void {
-  const lookup = buildAuditLookup({ ...lookupInput, auditLogs: logs });
+): Promise<string> {
+  const ExcelJSImport = await import("exceljs");
+  const WorkbookCtor =
+    ExcelJSImport.Workbook ??
+    (
+      ExcelJSImport as unknown as {
+        default: { Workbook: typeof ExcelJSImport.Workbook };
+      }
+    ).default.Workbook;
 
-  const headers = [
+  const lookup = buildAuditLookup({ ...lookupInput, auditLogs: logs });
+  const now = new Date();
+  const printedAtWib = formatWibDateTime(now);
+  const dateStamp = formatWibDateStamp(now);
+  const fileName = `SIER-OneData_Audit_Log_${dateStamp}.xlsx`;
+  const validCount = logs.filter((l) => l.is_hmac_valid === true).length;
+
+  const workbook = new WorkbookCtor();
+  workbook.creator = "PT SIER — SIER-OneData";
+  workbook.created = now;
+  workbook.modified = now;
+
+  const thinBorder = {
+    top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+  };
+
+  // =========================================================================
+  // SHEET 1: Ringkasan Audit Log (Executive & Operational Summary)
+  // =========================================================================
+  const summarySheet = workbook.addWorksheet("Ringkasan Audit Log", {
+    views: [
+      {
+        state: "frozen",
+        xSplit: 0,
+        ySplit: 5,
+        topLeftCell: "A6",
+        activeCell: "A6",
+      },
+    ],
+    pageSetup: {
+      orientation: "landscape",
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+
+  summarySheet.columns = [
+    { key: "id", width: 18 },
+    { key: "waktu", width: 21 },
+    { key: "pelaku", width: 28 },
+    { key: "divisi", width: 16 },
+    { key: "aksi", width: 25 },
+    { key: "entitas", width: 28 },
+    { key: "perubahan", width: 58 },
+    { key: "hmac", width: 15 },
+  ];
+
+  // Row 1: Main Corporate Banner
+  summarySheet.mergeCells("A1:H1");
+  const s1Title = summarySheet.getCell("A1");
+  s1Title.value =
+    "PT SIER — BUKTI RIWAYAT AUDIT LOG PERMANEN (APPEND-ONLY)";
+  s1Title.font = {
+    name: "Calibri",
+    size: 13,
+    bold: true,
+    color: { argb: "FFFFFFFF" },
+  };
+  s1Title.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF0F3D6E" },
+  };
+  s1Title.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  summarySheet.getRow(1).height = 28;
+
+  // Row 2: Subtitle Policy Line
+  summarySheet.mergeCells("A2:H2");
+  const s1Sub = summarySheet.getCell("A2");
+  s1Sub.value =
+    "Terverifikasi HMAC-SHA256 | Append-Only (Operasi UPDATE & DELETE Dinonaktifkan pada Basis Data)";
+  s1Sub.font = {
+    name: "Calibri",
+    size: 9.5,
+    bold: true,
+    color: { argb: "FF0F3D6E" },
+  };
+  s1Sub.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFEBF3FA" },
+  };
+  s1Sub.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  summarySheet.getRow(2).height = 20;
+
+  // Row 3: Print Timestamp & Count Metadata
+  summarySheet.mergeCells("A3:H3");
+  const s1Meta = summarySheet.getCell("A3");
+  s1Meta.value = `Dicetak pada: ${printedAtWib} WIB   |   Total Rekaman: ${logs.length} Log   |   Integritas HMAC Valid: ${validCount} / ${logs.length}`;
+  s1Meta.font = {
+    name: "Calibri",
+    size: 9,
+    color: { argb: "FF334155" },
+  };
+  s1Meta.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFF8FAFC" },
+  };
+  s1Meta.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  s1Meta.border = {
+    bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+  };
+  summarySheet.getRow(3).height = 19;
+
+  // Row 4: Spacer
+  summarySheet.getRow(4).height = 8;
+
+  // Row 5: Table Header
+  const summaryHeaders = [
     "ID Log",
-    "Waktu Transaksi (WIB)",
+    "Waktu (WIB)",
     "Pelaku PIC",
-    "Email PIC",
     "Divisi",
     "Jenis Aksi",
+    "Entitas & Kode",
+    "Perubahan Nilai",
+    "Status HMAC",
+  ];
+  const s1HeaderRow = summarySheet.getRow(5);
+  s1HeaderRow.values = summaryHeaders;
+  s1HeaderRow.height = 26;
+  s1HeaderRow.eachCell((cell, colNumber) => {
+    cell.font = {
+      name: "Calibri",
+      size: 10,
+      bold: true,
+      color: { argb: "FFFFFFFF" },
+    };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF0F3D6E" },
+    };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colNumber === 8 ? "center" : "left",
+      wrapText: true,
+    };
+    cell.border = thinBorder;
+  });
+
+  summarySheet.autoFilter = {
+    from: { row: 5, column: 1 },
+    to: { row: 5, column: 8 },
+  };
+
+  if (logs.length === 0) {
+    summarySheet.mergeCells("A6:H6");
+    const emptyCell = summarySheet.getCell("A6");
+    emptyCell.value =
+      "Tidak ada riwayat log audit pada kriteria filter yang dipilih.";
+    emptyCell.font = {
+      name: "Calibri",
+      size: 10,
+      italic: true,
+      color: { argb: "FF64748B" },
+    };
+    emptyCell.alignment = { vertical: "middle", horizontal: "center" };
+    emptyCell.border = thinBorder;
+    summarySheet.getRow(6).height = 26;
+  } else {
+    logs.forEach((log, idx) => {
+      const rowNumber = 6 + idx;
+      const entity = resolveAuditEntity(log, lookup);
+      const actionMeta = getAuditActionMeta(log.action);
+      const actorSummary = lookup.usersById.get(log.actor_id);
+      const actorName =
+        log.actor?.full_name ??
+        actorSummary?.full_name ??
+        log.actor_id.slice(0, 8);
+      const divisionLabel = getRoleLabel(
+        log.actor?.role ?? actorSummary?.role
+      );
+      const entityText = entity.secondaryLabel
+        ? `${entity.entityTypeLabel} / ${entity.primaryCode}\n(${entity.secondaryLabel})`
+        : `${entity.entityTypeLabel} / ${entity.primaryCode}`;
+      const changesText = formatAuditChangesMultiline(log, lookup);
+      const isValid = log.is_hmac_valid === true;
+      const statusText = isValid ? "VALID" : "ANOMALI";
+      const waktuText = formatWibDateTime(log.created_at);
+
+      const row = summarySheet.getRow(rowNumber);
+      row.values = [
+        log.id,
+        waktuText,
+        actorName,
+        divisionLabel,
+        actionMeta.label,
+        entityText,
+        changesText,
+        statusText,
+      ];
+
+      const isZebra = idx % 2 === 1;
+      const baseFillArgb = isZebra ? "FFF8FAFC" : "FFFFFFFF";
+
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: "top",
+          horizontal: colNumber === 8 ? "center" : "left",
+          wrapText: true,
+        };
+
+        if (colNumber === 8) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: isValid ? "FFDCFCE7" : "FFFEE2E2" },
+          };
+          cell.font = {
+            name: "Calibri",
+            size: 9.5,
+            bold: true,
+            color: { argb: isValid ? "FF166534" : "FF991B1B" },
+          };
+        } else if (colNumber === 1) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: baseFillArgb },
+          };
+          cell.font = {
+            name: "Consolas",
+            size: 9,
+            bold: true,
+            color: { argb: "FF0F3D6E" },
+          };
+        } else {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: baseFillArgb },
+          };
+          cell.font = {
+            name: "Calibri",
+            size: 9.5,
+            bold: colNumber === 5,
+            color: { argb: "FF0F172A" },
+          };
+        }
+      });
+
+      const maxLines = Math.max(
+        estimateWrappedLines(actorName, 25),
+        estimateWrappedLines(actionMeta.label, 22),
+        estimateWrappedLines(entityText, 25),
+        estimateWrappedLines(changesText, 53),
+        1
+      );
+      row.height = Math.max(22, maxLines * 14.5 + 8);
+    });
+  }
+
+  // =========================================================================
+  // SHEET 2: Detail Teknis & JSON (Forensic IT Audit Sheet)
+  // =========================================================================
+  const techSheet = workbook.addWorksheet("Detail Teknis & JSON", {
+    views: [
+      {
+        state: "frozen",
+        xSplit: 0,
+        ySplit: 4,
+        topLeftCell: "A5",
+        activeCell: "A5",
+      },
+    ],
+    pageSetup: {
+      orientation: "landscape",
+      paperSize: 9,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+
+  techSheet.columns = [
+    { key: "id", width: 18 },
+    { key: "waktu", width: 21 },
+    { key: "email", width: 28 },
+    { key: "kode_aksi", width: 26 },
+    { key: "id_teknis", width: 28 },
+    { key: "status_hmac", width: 15 },
+    { key: "hash_hmac", width: 42 },
+    { key: "before_json", width: 50 },
+    { key: "after_json", width: 50 },
+  ];
+
+  // Row 1: Forensic Sheet Banner
+  techSheet.mergeCells("A1:I1");
+  const s2Title = techSheet.getCell("A1");
+  s2Title.value =
+    "PT SIER — LAMPIRAN FORENSIK DETAIL TEKNIS, PAYLOAD JSON & HASH HMAC-SHA256";
+  s2Title.font = {
+    name: "Calibri",
+    size: 12.5,
+    bold: true,
+    color: { argb: "FFFFFFFF" },
+  };
+  s2Title.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF0F3D6E" },
+  };
+  s2Title.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  techSheet.getRow(1).height = 26;
+
+  // Row 2: Metadata
+  techSheet.mergeCells("A2:I2");
+  const s2Meta = techSheet.getCell("A2");
+  s2Meta.value = `Dicetak pada: ${printedAtWib} WIB   |   Total Rekaman: ${logs.length} Log   |   Lembar Verifikasi Teknis Divisi IT & Auditor`;
+  s2Meta.font = {
+    name: "Calibri",
+    size: 9,
+    color: { argb: "FF334155" },
+  };
+  s2Meta.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFF8FAFC" },
+  };
+  s2Meta.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  s2Meta.border = {
+    bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
+  };
+  techSheet.getRow(2).height = 19;
+
+  // Row 3: Spacer
+  techSheet.getRow(3).height = 8;
+
+  // Row 4: Table Header
+  const techHeaders = [
+    "ID Log",
+    "Waktu (WIB)",
+    "Email PIC",
     "Kode Aksi",
-    "Tipe Entitas",
-    "Kode Bisnis Entitas",
-    "Ringkasan Perubahan Nilai",
+    "ID Teknis Entitas",
     "Status HMAC",
     "Hash HMAC-SHA256",
-    "ID Teknis Entitas",
     "Data Sebelum (JSON)",
     "Data Sesudah (JSON)",
   ];
-
-  const rows = logs.map((log) => {
-    const entity = resolveAuditEntity(log, lookup);
-    const actionMeta = getAuditActionMeta(log.action);
-    const changeSummary = summarizeAuditChangesPlainText(log, lookup, {
-      asciiOnly: true,
-    });
-    const actorName =
-      log.actor?.full_name ??
-      lookup.usersById.get(log.actor_id)?.full_name ??
-      log.actor_id.slice(0, 8);
-
-    return [
-      log.id,
-      new Date(log.created_at).toLocaleString("id-ID"),
-      actorName,
-      log.actor?.email ?? lookup.usersById.get(log.actor_id)?.email ?? "-",
-      getRoleLabel(log.actor?.role ?? lookup.usersById.get(log.actor_id)?.role),
-      actionMeta.label,
-      log.action,
-      entity.entityTypeLabel,
-      entity.primaryCode,
-      changeSummary,
-      log.is_hmac_valid === true ? "VALID" : "INVALID",
-      log.hmac_hash,
-      log.entity_id,
-      log.before_json ? JSON.stringify(log.before_json) : "null",
-      log.after_json ? JSON.stringify(log.after_json) : "null",
-    ];
+  const s2HeaderRow = techSheet.getRow(4);
+  s2HeaderRow.values = techHeaders;
+  s2HeaderRow.height = 26;
+  s2HeaderRow.eachCell((cell, colNumber) => {
+    cell.font = {
+      name: "Calibri",
+      size: 10,
+      bold: true,
+      color: { argb: "FFFFFFFF" },
+    };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF0F3D6E" },
+    };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colNumber === 6 ? "center" : "left",
+      wrapText: true,
+    };
+    cell.border = thinBorder;
   });
 
-  const csvContent = [
-    "sep=,",
-    headers.map(escapeCsvCell).join(","),
-    ...rows.map((row) => row.map((cell) => escapeCsvCell(cell)).join(",")),
-  ].join("\r\n");
+  techSheet.autoFilter = {
+    from: { row: 4, column: 1 },
+    to: { row: 4, column: 9 },
+  };
 
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  if (logs.length === 0) {
+    techSheet.mergeCells("A5:I5");
+    const emptyTechCell = techSheet.getCell("A5");
+    emptyTechCell.value = "Tidak ada data teknis log audit untuk ditampilkan.";
+    emptyTechCell.font = {
+      name: "Calibri",
+      size: 10,
+      italic: true,
+      color: { argb: "FF64748B" },
+    };
+    emptyTechCell.alignment = { vertical: "middle", horizontal: "center" };
+    emptyTechCell.border = thinBorder;
+    techSheet.getRow(5).height = 26;
+  } else {
+    logs.forEach((log, idx) => {
+      const rowNumber = 5 + idx;
+      const actorSummary = lookup.usersById.get(log.actor_id);
+      const actorEmail = log.actor?.email ?? actorSummary?.email ?? "-";
+      const isValid = log.is_hmac_valid === true;
+      const statusText = isValid ? "VALID" : "ANOMALI";
+      const beforeJsonStr = log.before_json
+        ? JSON.stringify(log.before_json, null, 2)
+        : "-";
+      const afterJsonStr = log.after_json
+        ? JSON.stringify(log.after_json, null, 2)
+        : "-";
+
+      const row = techSheet.getRow(rowNumber);
+      row.values = [
+        log.id,
+        formatWibDateTime(log.created_at),
+        actorEmail,
+        log.action,
+        log.entity_id,
+        statusText,
+        log.hmac_hash,
+        beforeJsonStr,
+        afterJsonStr,
+      ];
+
+      const isZebra = idx % 2 === 1;
+      const baseFillArgb = isZebra ? "FFF8FAFC" : "FFFFFFFF";
+
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: "top",
+          horizontal: colNumber === 6 ? "center" : "left",
+          wrapText: true,
+        };
+
+        if (colNumber === 6) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: isValid ? "FFDCFCE7" : "FFFEE2E2" },
+          };
+          cell.font = {
+            name: "Calibri",
+            size: 9.5,
+            bold: true,
+            color: { argb: isValid ? "FF166534" : "FF991B1B" },
+          };
+        } else if (colNumber >= 7 || colNumber === 1 || colNumber === 4 || colNumber === 5) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: baseFillArgb },
+          };
+          cell.font = {
+            name: "Consolas",
+            size: 8.5,
+            bold: colNumber === 1,
+            color: { argb: colNumber === 1 ? "FF0F3D6E" : "FF1E293B" },
+          };
+        } else {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: baseFillArgb },
+          };
+          cell.font = {
+            name: "Calibri",
+            size: 9.5,
+            color: { argb: "FF0F172A" },
+          };
+        }
+      });
+
+      const maxTechLines = Math.max(
+        estimateWrappedLines(log.hmac_hash, 38),
+        estimateWrappedLines(beforeJsonStr, 46),
+        estimateWrappedLines(afterJsonStr, 46),
+        2
+      );
+      row.height = Math.min(240, Math.max(26, maxTechLines * 13 + 8));
+    });
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "SIER-OneData_Audit_Log.csv";
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+
+  return fileName;
 }
 
 export function exportAuditLogsPdf(

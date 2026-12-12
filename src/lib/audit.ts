@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
+import type { Prisma, PrismaClient } from "@prisma/client";
 
 export interface AuditHmacPayload {
   actor_id: string;
@@ -89,4 +90,52 @@ export function verifyAuditHmac(
   }
 
   return timingSafeEqual(computedBuf, expectedBuf);
+}
+
+type AuditLogReader = Pick<Prisma.TransactionClient | PrismaClient, "auditLog">;
+
+function getJakartaYear(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+  }).format(date);
+}
+
+/**
+ * Generates a standardized sequential AuditLog ID in `AUD-{YYYY}-{NNN}` format
+ * (e.g. `AUD-2026-006`) by reading the highest existing sequence for the year.
+ * When `withCollisionSuffix` is true, appends a short random hex suffix to avoid
+ * unique-constraint collisions under concurrent transactions.
+ */
+export async function generateNextAuditId(
+  db: AuditLogReader,
+  options?: { year?: string; withCollisionSuffix?: boolean }
+): Promise<string> {
+  const year = options?.year ?? getJakartaYear();
+  const prefix = `AUD-${year}-`;
+
+  const existing = await db.auditLog.findMany({
+    where: { id: { startsWith: prefix } },
+    select: { id: true },
+  });
+
+  const seqRegex = new RegExp(`^AUD-${year}-(\\d+)(?:-|$)`);
+  let maxSeq = 0;
+
+  for (const row of existing) {
+    const match = seqRegex.exec(row.id);
+    if (!match) continue;
+    const seq = Number.parseInt(match[1], 10);
+    if (Number.isFinite(seq) && seq > maxSeq) {
+      maxSeq = seq;
+    }
+  }
+
+  const nextSeq = String(maxSeq + 1).padStart(3, "0");
+  if (options?.withCollisionSuffix) {
+    const suffix = randomBytes(2).toString("hex");
+    return `${prefix}${nextSeq}-${suffix}`;
+  }
+
+  return `${prefix}${nextSeq}`;
 }
