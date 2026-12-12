@@ -2,16 +2,18 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { getRoleLabel } from "@/lib/rbac";
 import {
   generateTemplateWorkbook,
   parseExcelFile,
   validateStagingRows,
 } from "@/lib/validationEngine";
-import type { TenantDTO } from "@/types/api";
+import type { Role, TenantDTO } from "@/types/api";
 import type { KamusDataRule, ValidatedStagingRow } from "@/types/frontend";
 
 interface BisnisImportModalProps {
   actorName: string;
+  role?: Role;
   tenants: TenantDTO[];
   kamusRules: KamusDataRule[];
   onClose: () => void;
@@ -23,13 +25,24 @@ interface BisnisImportModalProps {
   }) => void;
 }
 
+const TARGET_LABEL_BY_ROLE: Record<Role, string> = {
+  BISNIS: "Target: master_tenant (T-xx)",
+  ASET: "Target: master_lokasi (AST-xx)",
+  UTILITAS: "Target: master_utilitas (UT-xx)",
+  IT_ADMIN: "Target: master_data",
+  SEKRETARIAT: "Target: master_data",
+};
+
 export function BisnisImportModal({
   actorName,
+  role = "BISNIS",
   tenants,
   kamusRules,
   onClose,
   onValidated,
 }: BisnisImportModalProps) {
+  const divisionLabel = getRoleLabel(role);
+  const targetLabel = TARGET_LABEL_BY_ROLE[role] ?? "Target: master_data";
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
@@ -135,11 +148,11 @@ export function BisnisImportModal({
             <p className="text-[12px] text-[#334155]">
               Divisi Pengunggah:{" "}
               <strong className="text-[#0F172A]">
-                Divisi Bisnis ({actorName})
+                {divisionLabel} ({actorName})
               </strong>
             </p>
             <span className="inline-block rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E40AF]">
-              Target: master_tenant (T-xx)
+              {targetLabel}
             </span>
           </div>
 

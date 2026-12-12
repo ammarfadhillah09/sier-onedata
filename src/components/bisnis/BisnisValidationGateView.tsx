@@ -4,7 +4,12 @@ import React, { useMemo, useState } from "react";
 import { BisnisImportModal } from "@/components/bisnis/BisnisImportModal";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
-import { getRoleLabel } from "@/lib/rbac";
+import {
+  canCommitValidation,
+  canExecuteValidationGate,
+  getRoleLabel,
+  getValidationAuthorityRole,
+} from "@/lib/rbac";
 import {
   applyNormalizeAll,
   applyNormalizeRow,
@@ -70,7 +75,11 @@ export function BisnisValidationGateView() {
   );
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
 
-  const actorName = user?.full_name.split("(")[0].trim() ?? "PIC Divisi Bisnis";
+  const actorName =
+    user?.full_name.split("(")[0].trim() ?? getRoleLabel(user?.role);
+  const canUploadExcel = canCommitValidation(user?.role);
+  const canResolveNameStaging = user?.role === "BISNIS";
+  const canResolveKavlingStaging = user?.role === "ASET";
 
   const pendingGates = useMemo(
     () => validations.filter((v) => v.status === "PENDING"),
@@ -155,12 +164,14 @@ export function BisnisValidationGateView() {
 
   const handleReviewDbGate = async (
     id: string,
-    status: "APPROVED" | "REJECTED"
+    status: "APPROVED" | "REJECTED",
+    note?: string,
+    resolvedKavling?: string
   ) => {
     setReviewingId(id);
     setBanner(null);
     try {
-      await reviewValidationGate(id, status);
+      await reviewValidationGate(id, status, note, resolvedKavling);
       setBanner({
         type: "success",
         text: `Antrean validasi berhasil diperbarui menjadi ${status} dan dicatat permanen di Audit Log.`,
@@ -310,13 +321,19 @@ export function BisnisValidationGateView() {
           >
             Unduh Template Baku
           </button>
-          <button
-            type="button"
-            onClick={() => setImportModalOpen(true)}
-            className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors"
-          >
-            Unggah Excel (.xlsx)
-          </button>
+          {canUploadExcel ? (
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors"
+            >
+              Unggah Excel (.xlsx)
+            </button>
+          ) : (
+            <span className="rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[12px] font-medium text-[#64748B]">
+              Mode Monitoring (Read-Only)
+            </span>
+          )}
         </div>
       </div>
 
@@ -398,7 +415,7 @@ export function BisnisValidationGateView() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {stagingNameRows.length > 0 && (
+              {canResolveNameStaging && stagingNameRows.length > 0 && (
                 <button
                   type="button"
                   onClick={handleNormalizeAll}
@@ -407,16 +424,18 @@ export function BisnisValidationGateView() {
                   Normalisasi Semua Nama
                 </button>
               )}
-              <button
-                type="button"
-                disabled={committing}
-                onClick={() => void handleCommitStaging()}
-                className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-1.5 text-[12px] font-semibold disabled:opacity-50"
-              >
-                {committing
-                  ? "Menyimpan..."
-                  : "Simpan Data Valid ke Master Sekarang"}
-              </button>
+              {canUploadExcel && (
+                <button
+                  type="button"
+                  disabled={committing}
+                  onClick={() => void handleCommitStaging()}
+                  className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-1.5 text-[12px] font-semibold disabled:opacity-50"
+                >
+                  {committing
+                    ? "Menyimpan..."
+                    : "Simpan Data Valid ke Master Sekarang"}
+                </button>
+              )}
             </div>
           </div>
 
@@ -480,30 +499,45 @@ export function BisnisValidationGateView() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {!row.isNormalized && (
-                      <button
-                        type="button"
-                        onClick={() => handleNormalizeOne(row.id)}
-                        className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-1.5 text-[12px] font-semibold"
-                      >
-                        Setujui Normalisasi ke &lsquo;{row.suggestedName}&rsquo;
-                      </button>
-                    )}
+                    {!row.isNormalized &&
+                      (canResolveNameStaging ? (
+                        <button
+                          type="button"
+                          onClick={() => handleNormalizeOne(row.id)}
+                          className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-1.5 text-[12px] font-semibold"
+                        >
+                          Setujui Normalisasi ke &lsquo;{row.suggestedName}
+                          &rsquo;
+                        </button>
+                      ) : (
+                        <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
+                          Normalisasi nama diteruskan ke Divisi Bisnis
+                        </span>
+                      ))}
                     {!row.isConflictResolved &&
                       row.conflictPeers &&
-                      Array.from(
-                        new Set(row.conflictPeers.map((p) => p.kodeKavling))
-                      ).map((kav) => (
-                        <button
-                          key={kav}
-                          type="button"
-                          onClick={() =>
-                            handleResolveStagingConflict(row.canonicalKey, kav)
-                          }
-                          className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-semibold text-[#0F3D68]"
-                        >
-                          Gunakan Kavling {kav}
-                        </button>
+                      (canResolveKavlingStaging ? (
+                        Array.from(
+                          new Set(row.conflictPeers.map((p) => p.kodeKavling))
+                        ).map((kav) => (
+                          <button
+                            key={kav}
+                            type="button"
+                            onClick={() =>
+                              handleResolveStagingConflict(
+                                row.canonicalKey,
+                                kav
+                              )
+                            }
+                            className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-semibold text-[#0F3D68]"
+                          >
+                            Gunakan Kavling {kav}
+                          </button>
+                        ))
+                      ) : (
+                        <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#64748B]">
+                          Konflik kavling diteruskan ke Divisi Aset
+                        </span>
                       ))}
                   </div>
                 </div>
@@ -555,6 +589,18 @@ export function BisnisValidationGateView() {
               "contract_number",
               "contractNumber",
             ]);
+            const authorityRole = getValidationAuthorityRole(
+              gate.conflict_type,
+              payload,
+              gate.source_division
+            );
+            const hasAuthority = canExecuteValidationGate(
+              user?.role,
+              gate.conflict_type,
+              payload,
+              gate.source_division
+            );
+            const authorityLabel = getRoleLabel(authorityRole);
 
             if (gate.conflict_type === "MULTI_TENANT_KAVLING") {
               const contractVal = contractInputs[gate.id] ?? defaultContract;
@@ -574,8 +620,16 @@ export function BisnisValidationGateView() {
                         Kavling {kavlingCode || "-"} &bull; {entityCode}
                       </span>
                     </div>
-                    <span className="inline-flex rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
-                      Verifikasi BPO (Divisi Bisnis)
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        hasAuthority
+                          ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                      }`}
+                    >
+                      {hasAuthority
+                        ? "Wewenang: Divisi Bisnis (Anda)"
+                        : "Menunggu Verifikasi Divisi Bisnis"}
                     </span>
                   </div>
 
@@ -622,71 +676,90 @@ export function BisnisValidationGateView() {
                     </div>
                   </div>
 
-                  {/* Inputs: Contract Number & Verification Note */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">
-                        Nomor Perjanjian / Kontrak
-                      </label>
-                      <input
-                        type="text"
-                        value={contractVal}
-                        onChange={(e) =>
-                          setContractInputs((prev) => ({
-                            ...prev,
-                            [gate.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="KTR-2026-088"
-                        className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-[12px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">
-                        Catatan Verifikasi BPO
-                      </label>
-                      <input
-                        type="text"
-                        value={noteVal}
-                        onChange={(e) =>
-                          setNoteInputs((prev) => ({
-                            ...prev,
-                            [gate.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Terverifikasi kontrak sewa bersama sah lintas unit"
-                        className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
-                      />
-                    </div>
-                  </div>
+                  {hasAuthority ? (
+                    <>
+                      {/* Inputs: Contract Number & Verification Note */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">
+                            Nomor Perjanjian / Kontrak
+                          </label>
+                          <input
+                            type="text"
+                            value={contractVal}
+                            onChange={(e) =>
+                              setContractInputs((prev) => ({
+                                ...prev,
+                                [gate.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="KTR-2026-088"
+                            className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-[12px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">
+                            Catatan Verifikasi BPO
+                          </label>
+                          <input
+                            type="text"
+                            value={noteVal}
+                            onChange={(e) =>
+                              setNoteInputs((prev) => ({
+                                ...prev,
+                                [gate.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Terverifikasi kontrak sewa bersama sah lintas unit"
+                            className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+                          />
+                        </div>
+                      </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      disabled={reviewingId === gate.id}
-                      onClick={() =>
-                        void handleMultiTenantAction(gate, "REJECT_CONFLICT")
-                      }
-                      className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
-                    >
-                      Tolak (Konflik Data)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={reviewingId === gate.id}
-                      onClick={() =>
-                        void handleMultiTenantAction(
-                          gate,
-                          "APPROVE_MULTI_TENANT"
-                        )
-                      }
-                      className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
-                    >
-                      {reviewingId === gate.id
-                        ? "Memproses..."
-                        : "Setujui sebagai Multi-Tenant Sah"}
-                    </button>
-                  </div>
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={reviewingId === gate.id}
+                          onClick={() =>
+                            void handleMultiTenantAction(
+                              gate,
+                              "REJECT_CONFLICT"
+                            )
+                          }
+                          className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                        >
+                          Tolak (Konflik Data)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === gate.id}
+                          onClick={() =>
+                            void handleMultiTenantAction(
+                              gate,
+                              "APPROVE_MULTI_TENANT"
+                            )
+                          }
+                          className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                        >
+                          {reviewingId === gate.id
+                            ? "Memproses..."
+                            : "Setujui sebagai Multi-Tenant Sah"}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 text-[12px] text-[#64748B]">
+                      <span>
+                        Usulan Kontrak:{" "}
+                        <strong className="font-mono text-[#0F172A]">
+                          {defaultContract || "-"}
+                        </strong>
+                      </span>
+                      <span className="font-medium">
+                        Menunggu Verifikasi Divisi terkait (Divisi Bisnis)
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             }
@@ -698,6 +771,14 @@ export function BisnisValidationGateView() {
               const peers = Array.isArray(payload.peers)
                 ? (payload.peers as PeerRecord[])
                 : [];
+              const candidateKavlings = Array.from(
+                new Set(
+                  peers
+                    .map((p) => (p.kodeKavling ?? "").trim())
+                    .filter((k) => k.length > 0)
+                )
+              );
+
               return (
                 <div
                   key={gate.id}
@@ -712,8 +793,16 @@ export function BisnisValidationGateView() {
                         ID Induk: {entityCode} ({rawName})
                       </span>
                     </div>
-                    <span className="inline-flex rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                      Menunggu Verifikasi Divisi Aset
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        hasAuthority
+                          ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                      }`}
+                    >
+                      {hasAuthority
+                        ? "Wewenang: Divisi Aset (Anda)"
+                        : "Menunggu Verifikasi Divisi Aset"}
                     </span>
                   </div>
 
@@ -745,10 +834,170 @@ export function BisnisValidationGateView() {
                       </div>
                     )}
 
-                    <div className="text-[12px] text-[#64748B] shrink-0">
-                      Menunggu konfirmasi fisik oleh{" "}
-                      <strong className="text-[#0F172A]">Divisi Aset</strong>
+                    {hasAuthority ? (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {candidateKavlings.length > 0 ? (
+                          candidateKavlings.map((kav) => (
+                            <button
+                              key={kav}
+                              type="button"
+                              disabled={reviewingId === gate.id}
+                              onClick={() =>
+                                void handleReviewDbGate(
+                                  gate.id,
+                                  "APPROVED",
+                                  `Kode kavling baku ${kav} disahkan oleh Divisi Aset`,
+                                  kav
+                                )
+                              }
+                              className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                            >
+                              {reviewingId === gate.id
+                                ? "Memproses..."
+                                : `Sahkan Kavling ${kav}`}
+                            </button>
+                          ))
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={reviewingId === gate.id}
+                            onClick={() =>
+                              void handleReviewDbGate(
+                                gate.id,
+                                "APPROVED",
+                                "Konflik kavling disahkan oleh Divisi Aset",
+                                kavlingCode || undefined
+                              )
+                            }
+                            className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                          >
+                            {reviewingId === gate.id
+                              ? "Memproses..."
+                              : `Sahkan Kavling ${kavlingCode || "Baku"}`}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={reviewingId === gate.id}
+                          onClick={() =>
+                            void handleReviewDbGate(gate.id, "REJECTED")
+                          }
+                          className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[12px] text-[#64748B] shrink-0">
+                        Menunggu Verifikasi Divisi terkait (
+                        <strong className="text-[#0F172A]">Divisi Aset</strong>)
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            if (gate.conflict_type === "NONE" && authorityRole === "UTILITAS") {
+              const meterNo = getGatePayloadString(
+                payload,
+                ["meter_number"],
+                "-"
+              );
+              const utilType = getGatePayloadString(
+                payload,
+                ["utility_type"],
+                "WATER"
+              );
+              const billingPeriod = getGatePayloadString(
+                payload,
+                ["billing_period"],
+                "-"
+              );
+              const monthlyUsage =
+                typeof payload.monthly_usage === "number"
+                  ? payload.monthly_usage.toLocaleString("id-ID")
+                  : String(payload.monthly_usage ?? "-");
+
+              return (
+                <div
+                  key={gate.id}
+                  className="bg-white rounded-lg border border-[#E2E8F0] p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
+                        Verifikasi Utilitas
+                      </span>
+                      <span className="font-mono text-[12px] font-semibold text-[#0F172A]">
+                        {meterNo} &bull; {entityCode}
+                        {kavlingCode ? ` • Kavling ${kavlingCode}` : ""}
+                      </span>
                     </div>
+                    <span
+                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        hasAuthority
+                          ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                          : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                      }`}
+                    >
+                      {hasAuthority
+                        ? "Wewenang: Divisi Utilitas (Anda)"
+                        : "Menunggu Verifikasi Divisi Utilitas"}
+                    </span>
+                  </div>
+
+                  <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="text-[12px] space-y-1 text-[#334155]">
+                      <p className="font-semibold text-[#0F172A]">
+                        Layanan {utilType} &bull; Periode {billingPeriod}
+                      </p>
+                      <p>
+                        Nomor Meter:{" "}
+                        <span className="font-mono font-semibold text-[#0F172A]">
+                          {meterNo}
+                        </span>{" "}
+                        &bull; Pemakaian:{" "}
+                        <span className="font-mono font-semibold text-[#1E40AF]">
+                          {monthlyUsage}
+                        </span>
+                      </p>
+                    </div>
+
+                    {hasAuthority ? (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={reviewingId === gate.id}
+                          onClick={() =>
+                            void handleReviewDbGate(gate.id, "APPROVED")
+                          }
+                          className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                        >
+                          {reviewingId === gate.id
+                            ? "Memproses..."
+                            : "Setujui Data Utilitas"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === gate.id}
+                          onClick={() =>
+                            void handleReviewDbGate(gate.id, "REJECTED")
+                          }
+                          className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[12px] text-[#64748B] shrink-0">
+                        Menunggu Verifikasi Divisi terkait (
+                        <strong className="text-[#0F172A]">
+                          Divisi Utilitas
+                        </strong>
+                        )
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -772,8 +1021,16 @@ export function BisnisValidationGateView() {
                       {localCode ? ` • ${localCode}` : ""}
                     </span>
                   </div>
-                  <span className="inline-flex rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                    Wewenang: Divisi Bisnis (Anda)
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      hasAuthority
+                        ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                    }`}
+                  >
+                    {hasAuthority
+                      ? `Wewenang: ${authorityLabel} (Anda)`
+                      : `Menunggu Verifikasi ${authorityLabel}`}
                   </span>
                 </div>
 
@@ -798,30 +1055,40 @@ export function BisnisValidationGateView() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={reviewingId === gate.id}
-                      onClick={() =>
-                        void handleReviewDbGate(gate.id, "APPROVED")
-                      }
-                      className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
-                    >
-                      {reviewingId === gate.id
-                        ? "Memproses..."
-                        : `Setujui Normalisasi ke '${suggestedStandard}'`}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={reviewingId === gate.id}
-                      onClick={() =>
-                        void handleReviewDbGate(gate.id, "REJECTED")
-                      }
-                      className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
-                    >
-                      Tolak
-                    </button>
-                  </div>
+                  {hasAuthority ? (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={reviewingId === gate.id}
+                        onClick={() =>
+                          void handleReviewDbGate(gate.id, "APPROVED")
+                        }
+                        className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                      >
+                        {reviewingId === gate.id
+                          ? "Memproses..."
+                          : `Setujui Normalisasi ke '${suggestedStandard}'`}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewingId === gate.id}
+                        onClick={() =>
+                          void handleReviewDbGate(gate.id, "REJECTED")
+                        }
+                        className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] text-[#B91C1C] px-3 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[#64748B] shrink-0">
+                      Menunggu Verifikasi Divisi terkait (
+                      <strong className="text-[#0F172A]">
+                        {authorityLabel}
+                      </strong>
+                      )
+                    </div>
+                  )}
                 </div>
 
                 {gate.conflict_detail && (
@@ -895,6 +1162,7 @@ export function BisnisValidationGateView() {
       {importModalOpen && (
         <BisnisImportModal
           actorName={actorName}
+          role={user?.role}
           tenants={tenants}
           kamusRules={kamusRules}
           onClose={() => setImportModalOpen(false)}

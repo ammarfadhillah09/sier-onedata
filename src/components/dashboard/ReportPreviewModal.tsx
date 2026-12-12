@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Download, FileSpreadsheet, FileText, X } from "lucide-react";
+import React, { useEffect } from "react";
+import { X } from "lucide-react";
 
 interface ReportPreviewModalProps {
   period: string;
@@ -36,64 +36,71 @@ export function ReportPreviewModal({
   onClose,
   onConfirm,
 }: ReportPreviewModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
+      <div className="bg-white rounded-lg border border-[#CBD5E1] w-[95vw] max-w-[600px] max-h-[90vh] overflow-y-auto">
+        <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-[#083B70]">
-              Rekap Laporan Konsolidasi SIER-OneData
+            <h3 className="text-[16px] font-bold text-[#0F172A]">
+              Pratinjau Rekap Laporan Konsolidasi
             </h3>
-            <p className="text-sm text-slate-600 mt-0.5">
-              Periode {period} &bull; Pilih format dan cakupan laporan
+            <p className="text-[12px] text-[#64748B] mt-0.5">
+              Periode {period} &bull; Pilih format dan cakupan dokumen eksekutif
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 hover:text-slate-800"
+            aria-label="Tutup modal pratinjau rekap"
+            className="rounded p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5 text-sm">
+        <div className="p-6 space-y-5 text-[13px]">
           <div>
-            <p className="font-semibold text-slate-800 mb-2.5">
+            <p className="text-[12px] font-semibold text-[#0F172A] mb-2">
               Format Berkas Ekspor
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => onReportFormatChange("pdf")}
-                className={`rounded-xl border p-4 text-left transition-colors ${
+                className={`rounded-md border p-4 text-left transition-colors ${
                   reportFormat === "pdf"
-                    ? "border-[#0B4A82] bg-blue-50/70"
-                    : "border-slate-200 hover:bg-slate-50"
+                    ? "border-[#0F3D68] bg-[#EFF6FF]"
+                    : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
                 }`}
               >
-                <FileText className="h-4 w-4 text-[#0B4A82]" />
-                <p className="mt-2 font-bold text-slate-900">
+                <p className="font-bold text-[#0F172A]">
                   Laporan Eksekutif (PDF)
                 </p>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                <p className="mt-1 text-[12px] text-[#64748B] leading-relaxed">
                   Siap cetak untuk rapat manajemen &amp; sekretariat
                 </p>
               </button>
               <button
                 type="button"
                 onClick={() => onReportFormatChange("xlsx")}
-                className={`rounded-xl border p-4 text-left transition-colors ${
+                className={`rounded-md border p-4 text-left transition-colors ${
                   reportFormat === "xlsx"
-                    ? "border-emerald-600 bg-emerald-50/70"
-                    : "border-slate-200 hover:bg-slate-50"
+                    ? "border-[#15803D] bg-[#F0FDF4]"
+                    : "border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]"
                 }`}
               >
-                <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-                <p className="mt-2 font-bold text-slate-900">
+                <p className="font-bold text-[#0F172A]">
                   Workbook Multi-Sheet (.xlsx)
                 </p>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                <p className="mt-1 text-[12px] text-[#64748B] leading-relaxed">
                   4 sheet terstruktur (Tenant, Kavling, Utilitas, KPI)
                 </p>
               </button>
@@ -102,42 +109,42 @@ export function ReportPreviewModal({
 
           {reportFormat === "pdf" && (
             <div>
-              <p className="font-semibold text-slate-800 mb-2.5">
+              <p className="text-[12px] font-semibold text-[#0F172A] mb-2">
                 Cakupan Isi Dokumen PDF
               </p>
-              <div className="space-y-2.5">
-                <label className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
+              <div className="space-y-2">
+                <label className="flex items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeSummary}
                     onChange={(e) => onIncludeSummaryChange(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0B4A82]"
+                    className="rounded border-[#CBD5E1] text-[#0F3D68]"
                   />
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium text-[#0F172A]">
                     Ringkasan Eksekutif &amp; Okupansi Kavling (K-01 s.d. K-12)
                   </span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
+                <label className="flex items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeCompliance}
                     onChange={(e) =>
                       onIncludeComplianceChange(e.target.checked)
                     }
-                    className="rounded border-slate-300 text-[#0B4A82]"
+                    className="rounded border-[#CBD5E1] text-[#0F3D68]"
                   />
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium text-[#0F172A]">
                     Skor Kepatuhan Standar Data per Divisi (Target 80%)
                   </span>
                 </label>
-                <label className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 cursor-pointer">
+                <label className="flex items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeTenants}
                     onChange={(e) => onIncludeTenantsChange(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0B4A82]"
+                    className="rounded border-[#CBD5E1] text-[#0F3D68]"
                   />
-                  <span className="font-medium text-slate-800">
+                  <span className="font-medium text-[#0F172A]">
                     Direktori Master Tenant &amp; Mapping Kode Lokal (
                     {tenantsCount} Entitas)
                   </span>
@@ -146,35 +153,34 @@ export function ReportPreviewModal({
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between text-xs text-slate-700">
-            <span>
-              Tenant: <strong className="text-slate-900">{tenantsCount}</strong>{" "}
+          <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#334155]">
+            <span className="tabular-nums">
+              Tenant: <strong className="text-[#0F172A]">{tenantsCount}</strong>{" "}
               &bull; Kavling:{" "}
-              <strong className="text-slate-900">{locationsCount}</strong>{" "}
+              <strong className="text-[#0F172A]">{locationsCount}</strong>{" "}
               &bull; Utilitas:{" "}
-              <strong className="text-slate-900">{utilitiesCount}</strong>
+              <strong className="text-[#0F172A]">{utilitiesCount}</strong>
             </span>
-            <span className="font-semibold text-emerald-700">
+            <span className="font-semibold text-[#15803D]">
               Keuangan &amp; SDM Terisolasi
             </span>
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+        <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2 text-[13px] font-semibold text-[#334155]"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold"
+            className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[13px] font-semibold"
           >
-            <Download className="h-4 w-4" />
-            <span>Unduh {reportFormat === "pdf" ? "PDF" : "Excel (.xlsx)"}</span>
+            Unduh {reportFormat === "pdf" ? "Laporan PDF" : "Excel (.xlsx)"}
           </button>
         </div>
       </div>

@@ -10,14 +10,18 @@ import type { LocationDTO } from "@/types/api";
 
 interface BisnisLocationDetailModalProps {
   location: LocationDTO;
+  allowLocationWrite?: boolean;
   onClose: () => void;
   onSelectTenantProfile: (tenantId: string) => void;
+  onEditLocation?: (location: LocationDTO) => void;
 }
 
 export function BisnisLocationDetailModal({
   location,
+  allowLocationWrite = false,
   onClose,
   onSelectTenantProfile,
+  onEditLocation,
 }: BisnisLocationDetailModalProps) {
   const activeOccupancies = getActiveLocationOccupancies(location);
   const isMultiTenant = activeOccupancies.length > 1;
@@ -46,7 +50,9 @@ export function BisnisLocationDetailModal({
               )}
             </div>
             <p className="text-[12px] text-[#64748B] mt-0.5">
-              Mode Read-Only &bull; Dikelola Divisi Aset
+              {allowLocationWrite
+                ? "Akses Edit Penuh • Dikelola Divisi Aset"
+                : "Mode Read-Only • Dikelola Divisi Aset"}
             </p>
           </div>
           <button
@@ -174,7 +180,19 @@ export function BisnisLocationDetailModal({
           </div>
         </div>
 
-        <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end">
+        <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end gap-2.5">
+          {allowLocationWrite && onEditLocation && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEditLocation(location);
+              }}
+              className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] px-4 py-2 text-[12px] font-semibold text-white"
+            >
+              Edit Kavling
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -54,10 +54,12 @@ function renderComplianceBarLabel(props: {
 
 interface ComplianceChartCardProps {
   divisionCompliance: DivisionComplianceMetric[];
+  className?: string;
 }
 
 export function ComplianceChartCard({
   divisionCompliance,
+  className = "xl:col-span-7",
 }: ComplianceChartCardProps) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -66,18 +68,20 @@ export function ComplianceChartCard({
   );
 
   return (
-    <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col justify-between">
+    <div
+      className={`${className} bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between`}
+    >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
         <div>
-          <h2 className="text-base sm:text-lg font-bold text-[#0F3D75]">
+          <h2 className="text-[15px] font-bold text-[#0F172A]">
             Skor Kepatuhan Standar Data per Divisi
           </h2>
-          <p className="mt-1 text-sm text-slate-600 leading-relaxed">
+          <p className="mt-0.5 text-[12px] text-[#64748B] leading-relaxed">
             Kepatuhan pemetaan ID Induk, awalan badan usaha PT, dan kode kavling
             baku terhadap ambang target 80%
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-3 py-1 text-xs font-semibold text-red-700 self-start shrink-0">
+        <span className="inline-flex items-center rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C] self-start shrink-0">
           Ambang Target: 80%
         </span>
       </div>
@@ -137,7 +141,7 @@ export function ComplianceChartCard({
                 {divisionCompliance.map((entry) => (
                   <Cell
                     key={entry.divisionKey}
-                    fill={entry.score >= 80 ? "#0F3D75" : "#B45309"}
+                    fill={entry.score >= 80 ? "#0F3D68" : "#B45309"}
                   />
                 ))}
                 <LabelList

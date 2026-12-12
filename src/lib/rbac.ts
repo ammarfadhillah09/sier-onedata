@@ -1,4 +1,4 @@
-import type { Role } from "@/types/api";
+import type { ConflictType, Role } from "@/types/api";
 import type { RoleMeta } from "@/types/frontend";
 
 export const ALL_ROLES: Role[] = [
@@ -62,7 +62,7 @@ export function canEditTenant(role?: Role | null): boolean {
 }
 
 export function canEditLocation(role?: Role | null): boolean {
-  return role === "ASET" || role === "IT_ADMIN";
+  return role === "ASET";
 }
 
 export function canEditUtility(role?: Role | null): boolean {
@@ -109,4 +109,40 @@ export function canExportReports(role?: Role | null): boolean {
 export function getRoleLabel(role?: Role | null): string {
   if (!role) return "Tidak Dikenal";
   return ROLE_META[role]?.label ?? role;
+}
+
+export function getValidationAuthorityRole(
+  conflictType: ConflictType,
+  payload?: Record<string, unknown> | null,
+  sourceDivision?: Role
+): Role {
+  if (conflictType === "DOUBLE_KAVLING" || conflictType === "DUPLICATE_ENTRY") {
+    return "ASET";
+  }
+  if (
+    conflictType === "MULTI_TENANT_KAVLING" ||
+    conflictType === "DUPLICATE_TENANT" ||
+    conflictType === "FORMAT_MISMATCH"
+  ) {
+    return "BISNIS";
+  }
+  if (
+    (payload && (payload.meter_number || payload.utility_type)) ||
+    sourceDivision === "UTILITAS"
+  ) {
+    return "UTILITAS";
+  }
+  return "BISNIS";
+}
+
+export function canExecuteValidationGate(
+  userRole: Role | null | undefined,
+  conflictType: ConflictType,
+  payload?: Record<string, unknown> | null,
+  sourceDivision?: Role
+): boolean {
+  return (
+    Boolean(userRole) &&
+    userRole === getValidationAuthorityRole(conflictType, payload, sourceDivision)
+  );
 }

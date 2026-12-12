@@ -11,11 +11,12 @@ import { useData } from "@/context/DataContext";
 import { ROLE_META, canAccessRoute } from "@/lib/rbac";
 import type { UserDTO } from "@/types/api";
 
-const BISNIS_NAV_ITEMS = [
+const PORTAL_NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard Eksekutif" },
   { href: "/master-data", label: "Direktori Data Induk" },
   { href: "/validation-gate", label: "Validation & Conflict Gate" },
   { href: "/audit-logs", label: "Riwayat Audit Log" },
+  { href: "/tata-kelola", label: "Kamus Data & API" },
 ];
 
 const DEFAULT_BREADCRUMBS: Record<string, string[]> = {
@@ -23,6 +24,7 @@ const DEFAULT_BREADCRUMBS: Record<string, string[]> = {
   "/master-data": ["Beranda", "Direktori Data Induk", "Master Tenant"],
   "/validation-gate": ["Beranda", "Validation & Conflict Gate"],
   "/audit-logs": ["Beranda", "Riwayat Audit Log"],
+  "/tata-kelola": ["Beranda", "Kamus Data & API"],
 };
 
 function getInitials(name: string): string {
@@ -71,7 +73,7 @@ export function BisnisAppShell({
 
   const displayName = user.full_name.split("(")[0].trim();
   const initials = getInitials(user.full_name);
-  const visibleNavItems = BISNIS_NAV_ITEMS.filter((item) =>
+  const visibleNavItems = PORTAL_NAV_ITEMS.filter((item) =>
     canAccessRoute(item.href, user.role)
   );
 
