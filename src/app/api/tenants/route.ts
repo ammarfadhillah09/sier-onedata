@@ -8,7 +8,7 @@ import {
   TenantStatus,
   ValidationStatus,
 } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import {
   buildPaginationMeta,
@@ -350,7 +350,7 @@ export async function POST(req: NextRequest) {
       });
 
       return { hydrated, routedToValidationGate };
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     return NextResponse.json<ApiResponse<TenantDTO>>(
       {

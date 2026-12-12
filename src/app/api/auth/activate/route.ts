@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { jsonError, jsonSuccess } from "@/lib/api-response";
 import { hashActivationToken, writeAuditLog } from "@/lib/auth";
 import { validatePasswordPolicy } from "@/lib/password";
@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
       });
 
       return true;
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     if (!activated) {
       return jsonError(

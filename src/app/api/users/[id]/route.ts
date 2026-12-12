@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { jsonError } from "@/lib/api-response";
 import {
   generateActivationToken,
@@ -76,7 +76,7 @@ export async function PATCH(
         });
 
         return next;
-      });
+      }, DEFAULT_TX_OPTIONS);
 
       if (!updated) {
         return NextResponse.json<ApiResponse<null>>(
@@ -190,7 +190,7 @@ export async function PATCH(
         });
 
         return { status: "ok" as const, user: newUser };
-      });
+      }, DEFAULT_TX_OPTIONS);
 
       if (handoverResult.status === "not_found") {
         return jsonError("NOT_FOUND", "Akun PIC lama tidak ditemukan.", 404);

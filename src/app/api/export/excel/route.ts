@@ -21,6 +21,8 @@ import {
 } from "@/lib/mappers";
 import type { OccupancyStatus, TenantStatus } from "@/types/api";
 
+export const maxDuration = 60;
+
 const ALLOWED_TENANT_STATUSES: readonly TenantStatus[] = ["ACTIVE", "INACTIVE"];
 const ALLOWED_OCCUPANCY_STATUSES: readonly OccupancyStatus[] = [
   "OCCUPIED",

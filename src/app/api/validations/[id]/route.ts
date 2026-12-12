@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OccupancyStatus, ValidationStatus } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
 import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
@@ -326,7 +326,7 @@ export async function PATCH(
       });
 
       return { kind: "ok" as const, updated: next };
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     if (outcome.kind === "not_found") {
       return NextResponse.json<ApiResponse<null>>(

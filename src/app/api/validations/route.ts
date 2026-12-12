@@ -8,11 +8,13 @@ import {
   TenantStatus,
   ValidationStatus,
 } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { BULK_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
 import type { ApiResponse, ValidationGateDTO } from "@/types/api";
 import type { ValidatedStagingRow } from "@/types/frontend";
+
+export const maxDuration = 60;
 
 function readPayloadString(
   payload: Record<string, unknown>,
@@ -98,121 +100,246 @@ export async function POST(req: NextRequest) {
     const conflictRows = rows.filter((r) => r.statusValidasi === "CONFLICT");
 
     try {
-      const result = await prisma.$transaction(async (tx) => {
-        const byKey = new Map<string, ValidatedStagingRow[]>();
-        for (const r of validRows) {
-          const list = byKey.get(r.canonicalKey) ?? [];
-          list.push(r);
-          byKey.set(r.canonicalKey, list);
-        }
-
-        let tenantCounter = await tx.tenant.count();
-        let multiTenantQueued = 0;
-
-        for (const [, groupRows] of byKey.entries()) {
-          const first = groupRows[0];
-          const standardName = (
-            first.isNormalized ? first.normalizedName : first.suggestedName
-          ).trim();
-          const kavCode = first.resolvedKavling.trim().toUpperCase();
-
-          let tenant = await tx.tenant.findFirst({
-            where: {
-              OR: [
-                { sier_tenant_code: first.suggestedTenantCode },
-                { legal_name: { equals: standardName, mode: "insensitive" } },
-              ],
-            },
-          });
-
-          if (!tenant) {
-            tenantCounter++;
-            const code =
-              first.suggestedTenantCode &&
-              !first.suggestedTenantCode.includes("NEW")
-                ? first.suggestedTenantCode
-                : `SIER-TNT-${String(tenantCounter).padStart(3, "0")}`;
-
-            tenant = await tx.tenant.create({
-              data: {
-                sier_tenant_code: code,
-                legal_name: standardName,
-                industry_sector: "Industri Kawasan SIER",
-                status: TenantStatus.ACTIVE,
-              },
-            });
-          } else if (tenant.legal_name !== standardName) {
-            tenant = await tx.tenant.update({
-              where: { id: tenant.id },
-              data: { legal_name: standardName },
-            });
+      const result = await prisma.$transaction(
+        async (tx) => {
+          const byKey = new Map<string, ValidatedStagingRow[]>();
+          for (const r of validRows) {
+            const list = byKey.get(r.canonicalKey) ?? [];
+            list.push(r);
+            byKey.set(r.canonicalKey, list);
           }
 
-          for (const r of groupRows) {
-            await tx.codeMapping.upsert({
-              where: {
-                division_local_code: {
-                  division: r.divisi as Division,
-                  local_code: r.kodeLokal,
-                },
-              },
-              update: {
-                tenant_id: tenant.id,
-                local_name_alias: r.namaTenant,
-              },
-              create: {
-                tenant_id: tenant.id,
-                division: r.divisi as Division,
-                local_code: r.kodeLokal,
-                local_name_alias: r.namaTenant,
-              },
-            });
-          }
-
-          if (kavCode) {
-            const loc = await tx.location.upsert({
-              where: { sier_kavling_code: kavCode },
-              update: {},
-              create: {
-                sier_kavling_code: kavCode,
-                zone_block: "Kawasan Industri SIER",
-                area_sqm: 4500,
-                occupancy_status: OccupancyStatus.OCCUPIED,
-              },
-            });
-
-            const activeOnLoc = await tx.locationOccupancy.findMany({
-              where: { locationId: loc.id, status: "ACTIVE" },
+          // Prefetch master data & active occupancies once to avoid N+1 round-trips in batch loop
+          const [
+            existingTenants,
+            existingLocations,
+            existingCodeMappings,
+            existingActiveOccupancies,
+          ] = await Promise.all([
+            tx.tenant.findMany(),
+            tx.location.findMany(),
+            tx.codeMapping.findMany(),
+            tx.locationOccupancy.findMany({
+              where: { status: "ACTIVE" },
               include: {
                 tenant: {
                   select: { id: true, sier_tenant_code: true, legal_name: true },
                 },
               },
+            }),
+          ]);
+
+          let tenantCounter = existingTenants.length;
+          const tenantsByCode = new Map<string, (typeof existingTenants)[number]>();
+          const tenantsByLowerName = new Map<
+            string,
+            (typeof existingTenants)[number]
+          >();
+          const indexTenant = (t: (typeof existingTenants)[number]) => {
+            tenantsByCode.set(t.sier_tenant_code, t);
+            tenantsByLowerName.set(t.legal_name.toLowerCase(), t);
+          };
+          for (const t of existingTenants) {
+            indexTenant(t);
+          }
+
+          const locationsByKavling = new Map<
+            string,
+            (typeof existingLocations)[number]
+          >();
+          for (const l of existingLocations) {
+            locationsByKavling.set(l.sier_kavling_code.toUpperCase(), l);
+          }
+
+          type CachedCodeMapping = {
+            id: string | null;
+            tenant_id: string;
+            division: Division;
+            local_code: string;
+            local_name_alias: string;
+          };
+          const codeMappingsByDivCode = new Map<string, CachedCodeMapping>();
+          for (const m of existingCodeMappings) {
+            codeMappingsByDivCode.set(`${m.division}::${m.local_code}`, m);
+          }
+
+          type CachedActiveOccupancy = {
+            tenantId: string;
+            contractNumber: string;
+            tenant: {
+              id: string;
+              sier_tenant_code: string;
+              legal_name: string;
+            };
+          };
+          const activeOccsByLocationId = new Map<
+            string,
+            CachedActiveOccupancy[]
+          >();
+          const activeOccCountByTenantId = new Map<string, number>();
+          for (const occ of existingActiveOccupancies) {
+            const locList = activeOccsByLocationId.get(occ.locationId) ?? [];
+            locList.push({
+              tenantId: occ.tenantId,
+              contractNumber: occ.contractNumber,
+              tenant: occ.tenant,
             });
-
-            const contractNum = `KTR-${new Date().getFullYear()}-${tenant.sier_tenant_code.slice(-3)}-${kavCode}`;
-
-            // Check 1: Exact duplicate (locationId + tenantId + contractNumber)
-            const exactDup = activeOnLoc.find(
-              (o) =>
-                o.tenantId === tenant!.id &&
-                o.contractNumber.toLowerCase() === contractNum.toLowerCase()
+            activeOccsByLocationId.set(occ.locationId, locList);
+            activeOccCountByTenantId.set(
+              occ.tenantId,
+              (activeOccCountByTenantId.get(occ.tenantId) ?? 0) + 1
             );
+          }
 
-            if (exactDup) {
-              // Already recorded with exact contract; skip silently in batch
-              continue;
+          const pendingNewMappings = new Map<
+            string,
+            Prisma.CodeMappingCreateManyInput
+          >();
+          const newOccupanciesToCreate: Prisma.LocationOccupancyCreateManyInput[] =
+            [];
+          const locationIdsToMarkOccupied = new Set<string>();
+          const validationGatesToCreate: Prisma.ValidationGateCreateManyInput[] =
+            [];
+
+          let multiTenantQueued = 0;
+
+          for (const [, groupRows] of byKey.entries()) {
+            const first = groupRows[0];
+            const standardName = (
+              first.isNormalized ? first.normalizedName : first.suggestedName
+            ).trim();
+            const kavCode = first.resolvedKavling.trim().toUpperCase();
+
+            let tenant =
+              (first.suggestedTenantCode
+                ? tenantsByCode.get(first.suggestedTenantCode)
+                : undefined) ?? tenantsByLowerName.get(standardName.toLowerCase());
+
+            if (!tenant) {
+              tenantCounter++;
+              let code =
+                first.suggestedTenantCode &&
+                !first.suggestedTenantCode.includes("NEW") &&
+                !tenantsByCode.has(first.suggestedTenantCode)
+                  ? first.suggestedTenantCode
+                  : `SIER-TNT-${String(tenantCounter).padStart(3, "0")}`;
+              while (tenantsByCode.has(code)) {
+                tenantCounter++;
+                code = `SIER-TNT-${String(tenantCounter).padStart(3, "0")}`;
+              }
+
+              tenant = await tx.tenant.create({
+                data: {
+                  sier_tenant_code: code,
+                  legal_name: standardName,
+                  industry_sector: "Industri Kawasan SIER",
+                  status: TenantStatus.ACTIVE,
+                },
+              });
+              indexTenant(tenant);
+            } else if (tenant.legal_name !== standardName) {
+              const prevLower = tenant.legal_name.toLowerCase();
+              tenant = await tx.tenant.update({
+                where: { id: tenant.id },
+                data: { legal_name: standardName },
+              });
+              if (tenantsByLowerName.get(prevLower)?.id === tenant.id) {
+                tenantsByLowerName.delete(prevLower);
+              }
+              indexTenant(tenant);
+              for (const occs of activeOccsByLocationId.values()) {
+                for (const occ of occs) {
+                  if (occ.tenantId === tenant.id) {
+                    occ.tenant.legal_name = tenant.legal_name;
+                  }
+                }
+              }
             }
 
-            // Check 2: Kavling occupied by a different tenant -> route to MULTI_TENANT_KAVLING gate
-            const otherActive = activeOnLoc.find(
-              (o) => o.tenantId !== tenant!.id
-            );
+            for (const r of groupRows) {
+              const division = r.divisi as Division;
+              const mapKey = `${division}::${r.kodeLokal}`;
+              const cached = codeMappingsByDivCode.get(mapKey);
 
-            if (otherActive) {
-              multiTenantQueued++;
-              await tx.validationGate.create({
-                data: {
+              if (!cached) {
+                const payload: Prisma.CodeMappingCreateManyInput = {
+                  tenant_id: tenant.id,
+                  division,
+                  local_code: r.kodeLokal,
+                  local_name_alias: r.namaTenant,
+                };
+                pendingNewMappings.set(mapKey, payload);
+                codeMappingsByDivCode.set(mapKey, {
+                  id: null,
+                  ...payload,
+                });
+              } else if (
+                cached.tenant_id !== tenant.id ||
+                cached.local_name_alias !== r.namaTenant
+              ) {
+                if (cached.id === null) {
+                  const updatedPayload: Prisma.CodeMappingCreateManyInput = {
+                    tenant_id: tenant.id,
+                    division,
+                    local_code: r.kodeLokal,
+                    local_name_alias: r.namaTenant,
+                  };
+                  pendingNewMappings.set(mapKey, updatedPayload);
+                  codeMappingsByDivCode.set(mapKey, {
+                    id: null,
+                    ...updatedPayload,
+                  });
+                } else {
+                  const updatedMap = await tx.codeMapping.update({
+                    where: { id: cached.id },
+                    data: {
+                      tenant_id: tenant.id,
+                      local_name_alias: r.namaTenant,
+                    },
+                  });
+                  codeMappingsByDivCode.set(mapKey, updatedMap);
+                }
+              }
+            }
+
+            if (kavCode) {
+              let loc = locationsByKavling.get(kavCode);
+              if (!loc) {
+                loc = await tx.location.create({
+                  data: {
+                    sier_kavling_code: kavCode,
+                    zone_block: "Kawasan Industri SIER",
+                    area_sqm: 4500,
+                    occupancy_status: OccupancyStatus.OCCUPIED,
+                  },
+                });
+                locationsByKavling.set(kavCode, loc);
+              }
+
+              const activeOnLoc = activeOccsByLocationId.get(loc.id) ?? [];
+
+              const contractNum = `KTR-${new Date().getFullYear()}-${tenant.sier_tenant_code.slice(-3)}-${kavCode}`;
+
+              // Check 1: Exact duplicate (locationId + tenantId + contractNumber)
+              const exactDup = activeOnLoc.find(
+                (o) =>
+                  o.tenantId === tenant!.id &&
+                  o.contractNumber.toLowerCase() === contractNum.toLowerCase()
+              );
+
+              if (exactDup) {
+                // Already recorded with exact contract; skip silently in batch
+                continue;
+              }
+
+              // Check 2: Kavling occupied by a different tenant -> route to MULTI_TENANT_KAVLING gate
+              const otherActive = activeOnLoc.find(
+                (o) => o.tenantId !== tenant!.id
+              );
+
+              if (otherActive) {
+                multiTenantQueued++;
+                validationGatesToCreate.push({
                   submitted_by: auth.user.id,
                   source_division: auth.user.role as Role,
                   payload_json: {
@@ -230,45 +357,52 @@ export async function POST(req: NextRequest) {
                   conflict_type: ConflictType.MULTI_TENANT_KAVLING,
                   conflict_detail: `Kavling ${kavCode} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${tenant.legal_name}.`,
                   status: ValidationStatus.PENDING,
-                },
-              });
-            } else {
-              const tenantActiveCount = await tx.locationOccupancy.count({
-                where: { tenantId: tenant.id, status: "ACTIVE" },
-              });
-              await tx.locationOccupancy.create({
-                data: {
+                });
+              } else {
+                const tenantActiveCount =
+                  activeOccCountByTenantId.get(tenant.id) ?? 0;
+                newOccupanciesToCreate.push({
                   locationId: loc.id,
                   tenantId: tenant.id,
                   contractNumber: contractNum,
                   occupancyRole: tenantActiveCount > 0 ? "EXPANSION" : "PRIMARY",
                   status: "ACTIVE",
                   startDate: new Date(),
-                },
-              });
-              await tx.location.update({
-                where: { id: loc.id },
-                data: { occupancy_status: OccupancyStatus.OCCUPIED },
-              });
+                });
+                activeOnLoc.push({
+                  tenantId: tenant.id,
+                  contractNumber: contractNum,
+                  tenant: {
+                    id: tenant.id,
+                    sier_tenant_code: tenant.sier_tenant_code,
+                    legal_name: tenant.legal_name,
+                  },
+                });
+                activeOccsByLocationId.set(loc.id, activeOnLoc);
+                activeOccCountByTenantId.set(tenant.id, tenantActiveCount + 1);
+
+                if (loc.occupancy_status !== OccupancyStatus.OCCUPIED) {
+                  locationIdsToMarkOccupied.add(loc.id);
+                  loc.occupancy_status = OccupancyStatus.OCCUPIED;
+                }
+              }
             }
           }
-        }
 
-        // Persist cross-division conflict rows as PENDING ValidationGate entries
-        const conflictByKey = new Map<string, ValidatedStagingRow[]>();
-        for (const r of conflictRows) {
-          const list = conflictByKey.get(r.canonicalKey) ?? [];
-          list.push(r);
-          conflictByKey.set(r.canonicalKey, list);
-        }
+          // Persist cross-division conflict rows as PENDING ValidationGate entries
+          const conflictByKey = new Map<string, ValidatedStagingRow[]>();
+          for (const r of conflictRows) {
+            const list = conflictByKey.get(r.canonicalKey) ?? [];
+            list.push(r);
+            conflictByKey.set(r.canonicalKey, list);
+          }
 
-        for (const [, cRows] of conflictByKey.entries()) {
-          const sample = cRows[0];
-          const detail =
-            sample.issues.map((i) => i.message).join(" ") ||
-            "Konflik kode kavling lintas divisi";
-          await tx.validationGate.create({
-            data: {
+          for (const [, cRows] of conflictByKey.entries()) {
+            const sample = cRows[0];
+            const detail =
+              sample.issues.map((i) => i.message).join(" ") ||
+              "Konflik kode kavling lintas divisi";
+            validationGatesToCreate.push({
               submitted_by: auth.user.id,
               source_division: auth.user.role as Role,
               payload_json: {
@@ -280,35 +414,61 @@ export async function POST(req: NextRequest) {
               conflict_type: ConflictType.DOUBLE_KAVLING,
               conflict_detail: detail,
               status: ValidationStatus.PENDING,
+            });
+          }
+
+          if (pendingNewMappings.size > 0) {
+            await tx.codeMapping.createMany({
+              data: Array.from(pendingNewMappings.values()),
+            });
+          }
+
+          if (newOccupanciesToCreate.length > 0) {
+            await tx.locationOccupancy.createMany({
+              data: newOccupanciesToCreate,
+            });
+          }
+
+          if (locationIdsToMarkOccupied.size > 0) {
+            await tx.location.updateMany({
+              where: { id: { in: Array.from(locationIdsToMarkOccupied) } },
+              data: { occupancy_status: OccupancyStatus.OCCUPIED },
+            });
+          }
+
+          if (validationGatesToCreate.length > 0) {
+            await tx.validationGate.createMany({
+              data: validationGatesToCreate,
+            });
+          }
+
+          await writeAuditLog(tx, {
+            actor_id: auth.user.id,
+            action: "VALIDATION_COMMIT",
+            entity_type: "ValidationGate",
+            entity_id: `BATCH-${new Date().toISOString().slice(0, 10)}`,
+            before_json: {
+              total_baris_staging: rows.length,
+              konflik_ditahan: conflictRows.length + multiTenantQueued,
+            },
+            after_json: {
+              baris_valid_disimpan: validRows.length,
+              entitas_induk_terkonsolidasi: byKey.size,
+              multi_tenant_pending: multiTenantQueued,
+              status:
+                conflictRows.length === 0 && multiTenantQueued === 0
+                  ? "ALL_CLEAN_SSOT"
+                  : "PARTIAL_COMMIT",
             },
           });
-        }
 
-        await writeAuditLog(tx, {
-          actor_id: auth.user.id,
-          action: "VALIDATION_COMMIT",
-          entity_type: "ValidationGate",
-          entity_id: `BATCH-${new Date().toISOString().slice(0, 10)}`,
-          before_json: {
-            total_baris_staging: rows.length,
-            konflik_ditahan: conflictRows.length + multiTenantQueued,
-          },
-          after_json: {
-            baris_valid_disimpan: validRows.length,
-            entitas_induk_terkonsolidasi: byKey.size,
-            multi_tenant_pending: multiTenantQueued,
-            status:
-              conflictRows.length === 0 && multiTenantQueued === 0
-                ? "ALL_CLEAN_SSOT"
-                : "PARTIAL_COMMIT",
-          },
-        });
-
-        return {
-          committedCount: validRows.length,
-          skippedConflicts: conflictRows.length + multiTenantQueued,
-        };
-      });
+          return {
+            committedCount: validRows.length,
+            skippedConflicts: conflictRows.length + multiTenantQueued,
+          };
+        },
+        BULK_TX_OPTIONS
+      );
 
       return NextResponse.json<
         ApiResponse<{ committedCount: number; skippedConflicts: number }>

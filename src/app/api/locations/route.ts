@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Division, OccupancyStatus, Prisma } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { upsertDivisionCodeMapping } from "@/lib/code-mapping";
 import {
@@ -395,7 +395,7 @@ export async function POST(req: NextRequest) {
       });
 
       return { kind: "created" as const, location: created };
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     if (outcome.kind === "duplicate_no_tenants") {
       return NextResponse.json<ApiResponse<null>>(

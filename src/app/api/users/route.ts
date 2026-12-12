@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { Prisma, Role } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import {
   generateActivationToken,
   generateRandomPlaceholderPassword,
@@ -220,7 +220,7 @@ export async function POST(req: NextRequest) {
       });
 
       return user;
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     return NextResponse.json<ApiResponse<CreatedUserWithActivationDTO>>(
       {

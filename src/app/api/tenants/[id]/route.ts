@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OccupancyStatus, TenantStatus } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toTenantDTO } from "@/lib/mappers";
 import type { ApiResponse, TenantDTO } from "@/types/api";
@@ -259,7 +259,7 @@ export async function PATCH(
       });
 
       return next;
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     if (!updated) {
       return NextResponse.json<ApiResponse<null>>(
