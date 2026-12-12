@@ -241,9 +241,16 @@ export async function PATCH(
         },
       });
 
+      const auditAction =
+        existing.status !== next.status
+          ? next.status === TenantStatus.INACTIVE
+            ? "TENANT_ARCHIVED"
+            : "TENANT_RESTORED"
+          : "TENANT_UPDATED";
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
-        action: "TENANT_UPDATED",
+        action: auditAction,
         entity_type: "Tenant",
         entity_id: next.id,
         before_json: beforeJson,

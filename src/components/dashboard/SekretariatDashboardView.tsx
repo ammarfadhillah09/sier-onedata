@@ -32,22 +32,35 @@ export function SekretariatDashboardView() {
   const [includeCompliance, setIncludeCompliance] = useState(true);
   const [includeTenants, setIncludeTenants] = useState(true);
 
+  const activeTenants = useMemo(
+    () => tenants.filter((t) => t.status === "ACTIVE"),
+    [tenants]
+  );
+  const activeLocations = useMemo(
+    () => locations.filter((l) => l.is_active !== false),
+    [locations]
+  );
+  const activeUtilities = useMemo(
+    () => utilities.filter((u) => u.is_active !== false),
+    [utilities]
+  );
+
   const metrics = useMemo(() => {
-    const totalCodeMappings = tenants.reduce(
+    const totalCodeMappings = activeTenants.reduce(
       (sum, t) => sum + (t.code_mappings?.length ?? 0),
       0
     );
-    const totalAreaSqm = locations.reduce(
+    const totalAreaSqm = activeLocations.reduce(
       (sum, l) => sum + (Number.isFinite(l.area_sqm) ? l.area_sqm : 0),
       0
     );
-    const fullyMappedTenants = tenants.filter((t) => {
+    const fullyMappedTenants = activeTenants.filter((t) => {
       const divs = new Set((t.code_mappings ?? []).map((m) => m.division));
       return divs.has("BISNIS") && divs.has("ASET") && divs.has("UTILITAS");
     }).length;
     const consolidationPct =
-      tenants.length > 0
-        ? Math.round((fullyMappedTenants / tenants.length) * 100)
+      activeTenants.length > 0
+        ? Math.round((fullyMappedTenants / activeTenants.length) * 100)
         : 0;
     const resolvedGates = validations.filter(
       (v) => v.status !== "PENDING"
@@ -55,7 +68,7 @@ export function SekretariatDashboardView() {
     const validHmacCount = auditLogs.filter(
       (l) => l.is_hmac_valid === true
     ).length;
-    const latestBillingPeriod = utilities[0]?.billing_period ?? "-";
+    const latestBillingPeriod = activeUtilities[0]?.billing_period ?? "-";
 
     return {
       totalCodeMappings,
@@ -66,7 +79,7 @@ export function SekretariatDashboardView() {
       validHmacCount,
       latestBillingPeriod,
     };
-  }, [tenants, locations, utilities, validations, auditLogs]);
+  }, [activeTenants, activeLocations, activeUtilities, validations, auditLogs]);
 
   const handleExportExcel = () => {
     exportDashboardExcel(
@@ -175,7 +188,7 @@ export function SekretariatDashboardView() {
           value={
             loading
               ? "..."
-              : `${dashboardStats.totalActiveTenants} / ${tenants.length} Entitas`
+              : `${dashboardStats.totalActiveTenants} / ${activeTenants.length} Entitas`
           }
           footer={`Terkonsolidasi dari ${metrics.totalCodeMappings} kode lokal divisi`}
         />
@@ -269,7 +282,7 @@ export function SekretariatDashboardView() {
                   Entitas Terkonsolidasi Penuh (3 Divisi)
                 </span>
                 <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
-                  {metrics.fullyMappedTenants} / {tenants.length} Tenant
+                  {metrics.fullyMappedTenants} / {activeTenants.length} Tenant
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 min-w-0">
@@ -293,7 +306,7 @@ export function SekretariatDashboardView() {
                   Sambungan Utilitas Periode ({metrics.latestBillingPeriod})
                 </span>
                 <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
-                  {utilities.length} Sambungan
+                  {activeUtilities.length} Sambungan
                 </span>
               </div>
             </div>
@@ -324,9 +337,9 @@ export function SekretariatDashboardView() {
           onIncludeComplianceChange={setIncludeCompliance}
           includeTenants={includeTenants}
           onIncludeTenantsChange={setIncludeTenants}
-          tenantsCount={tenants.length}
-          locationsCount={locations.length}
-          utilitiesCount={utilities.length}
+          tenantsCount={activeTenants.length}
+          locationsCount={activeLocations.length}
+          utilitiesCount={activeUtilities.length}
           onClose={() => setReportModalOpen(false)}
           onConfirm={handleConfirmReportModal}
         />

@@ -9,7 +9,7 @@ import type {
 } from "@/types/frontend";
 
 const FREE_SUFFIX_REGEX = /\b(Cabang|Branch|Unit|Pusat)\b/gi;
-const KAVLING_FORMAT_REGEX = /^(K-(0[1-9]|1[0-2])|SIER-[A-Z0-9-]+)$/i;
+const KAVLING_FORMAT_REGEX = /^(K-(0[1-9]|[1-9][0-9])|SIER-[A-Z0-9-]+)$/i;
 const PROHIBITED_COLUMN_KEYWORDS = [
   "keuangan",
   "finance",
@@ -283,7 +283,7 @@ export function validateStagingRows(
       issues.push({
         type: "INVALID_KAVLING_FORMAT",
         severity: "error",
-        message: `Format kode kavling "${row.kodeKavling}" tidak sesuai pola baku K-XX (K-01 s.d. K-12).`,
+        message: `Format kode kavling "${row.kodeKavling}" tidak sesuai pola baku K-XX (K-01 s.d. K-99).`,
       });
     }
 

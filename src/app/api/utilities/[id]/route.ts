@@ -19,6 +19,7 @@ export async function PATCH(
     meter_number?: string;
     monthly_usage?: number;
     billing_period?: string;
+    is_active?: boolean;
     local_code_utilitas?: string | null;
   };
 
@@ -45,7 +46,13 @@ export async function PATCH(
         meter_number: existing.meter_number,
         monthly_usage: existing.monthly_usage,
         billing_period: existing.billing_period,
+        is_active: existing.is_active,
       };
+
+      const nextIsActive =
+        typeof body.is_active === "boolean"
+          ? body.is_active
+          : existing.is_active;
 
       const next = await tx.utilityRecord.update({
         where: { id },
@@ -60,6 +67,7 @@ export async function PATCH(
               : existing.monthly_usage,
           billing_period:
             body.billing_period?.trim() ?? existing.billing_period,
+          is_active: nextIsActive,
         },
         include: {
           tenant: {
@@ -88,9 +96,16 @@ export async function PATCH(
         });
       }
 
+      const auditAction =
+        existing.is_active !== next.is_active
+          ? next.is_active
+            ? "UTILITY_RESTORED"
+            : "UTILITY_ARCHIVED"
+          : "UTILITY_UPDATED";
+
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
-        action: "UTILITY_UPDATED",
+        action: auditAction,
         entity_type: "UtilityRecord",
         entity_id: next.id,
         before_json: beforeJson,
@@ -99,6 +114,7 @@ export async function PATCH(
           meter_number: next.meter_number,
           monthly_usage: next.monthly_usage,
           billing_period: next.billing_period,
+          is_active: next.is_active,
           ...(savedUtilitasCode
             ? { local_code_utilitas: savedUtilitasCode }
             : {}),

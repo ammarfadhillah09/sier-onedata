@@ -144,6 +144,7 @@ export interface LocationDTO {
   zone_block: string;
   area_sqm: number;
   occupancy_status: OccupancyStatus;
+  is_active: boolean;
   tenant_id: string | null;
   tenant_ids: string[];
   created_at: string;
@@ -161,6 +162,7 @@ export interface UtilityRecordDTO {
   meter_number: string;
   monthly_usage: number;
   billing_period: string;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
   tenant?: Pick<TenantDTO, "id" | "sier_tenant_code" | "legal_name">;
@@ -246,6 +248,7 @@ export interface UpdateLocationRequest {
   zone_block?: string;
   area_sqm?: number;
   occupancy_status?: OccupancyStatus;
+  is_active?: boolean;
   tenant_id?: string | null;
   tenant_ids?: string[];
   add_tenant_ids?: string[];

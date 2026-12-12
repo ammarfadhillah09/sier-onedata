@@ -780,7 +780,7 @@ export default function RestApiGatewayTab({
                         </label>
                         {paramOutOfStandard ? (
                           <p className="mt-1.5 text-[11px] text-amber-700">
-                            Di luar format baku K-01 s.d. K-12. Server kemungkinan menolak permintaan ini.
+                            Di luar format baku K-01 s.d. K-99. Server kemungkinan menolak permintaan ini.
                           </p>
                         ) : null}
                       </div>

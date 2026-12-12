@@ -165,7 +165,7 @@ const INPUT_OK = 'border-slate-200 focus:border-[#0F3D75] focus:ring-[#0F3D75]/1
 const INPUT_ERROR = 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/15';
 
 const PARAMETER_PLACEHOLDER: Record<ValidationKind, string> = {
-  REGEX_REFERENCE: '^K-\\d{2,3}$ (Contoh valid: K-01 s.d. K-14)',
+  REGEX_REFERENCE: '^K-(0[1-9]|[1-9][0-9])$ (Contoh valid: K-01 s.d. K-99)',
   PREFIX_FORMAT: "Wajib diawali 'PT ', tolak imbuhan 'Cabang' / 'Tbk.' tanpa spasi",
   UNIQUE_FUZZY: 'Strict Unique Constraint + Fuzzy Name Check > 85%',
   BLOCK_SENSITIVE: 'Blokir kolom gaji, rekening & data SDM dari impor dan API',

@@ -138,6 +138,7 @@ export function updateUtility(
     meter_number?: string;
     monthly_usage?: number;
     billing_period?: string;
+    is_active?: boolean;
     local_code_utilitas?: string | null;
   }
 ): Promise<UtilityRecordDTO> {

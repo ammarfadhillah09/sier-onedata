@@ -651,9 +651,9 @@ export const DEFAULT_VALIDATION_RULES: readonly ValidationRule[] = [
     name: 'Format Kode Kavling',
     target: 'master_lokasi.kode_kavling',
     kind: 'REGEX_REFERENCE',
-    parameter: 'Regex: ^K-(0[1-9]|1[0-2])$ (K-01 s.d. K-12)',
+    parameter: 'Regex: ^K-(0[1-9]|[1-9][0-9])$ (K-01 s.d. K-99)',
     action: 'HOLD_AND_NOTIFY',
-    guidance: 'Kode kavling baku berformat K- diikuti dua digit nomor urut K-01 s.d. K-12.',
+    guidance: 'Kode kavling baku berformat K- diikuti dua digit nomor urut K-01 s.d. K-99.',
     enabled: true,
     locked: false,
     isCustom: false,
@@ -1067,7 +1067,7 @@ const SAMPLE_UTILITIES: readonly SampleUtilityItem[] = [
 ];
 
 /** Pola kode kavling baku (sama dengan aturan "Format Kode Kavling"). */
-export const KAVLING_PATTERN = /^K-(0[1-9]|1[0-2])$/;
+export const KAVLING_PATTERN = /^K-(0[1-9]|[1-9][0-9])$/;
 
 export interface SampleResponse {
   status: number;
@@ -1193,7 +1193,7 @@ export function buildSampleResponse(id: GatewayEndpointId, rawParam?: string | n
       body: {
         status: 'error',
         code: 'VALIDATION_ERROR',
-        message: `Kode kavling "${kavling}" tidak sesuai Kamus Data (format baku K-01 s.d. K-12).`,
+        message: `Kode kavling "${kavling}" tidak sesuai Kamus Data (format baku K-01 s.d. K-99).`,
       },
     };
   }

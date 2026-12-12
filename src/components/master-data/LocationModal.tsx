@@ -103,9 +103,9 @@ export function LocationModal({
   const handleSaveLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!/^(K-(0[1-9]|1[0-2])|SIER-[A-Z0-9-]+)$/i.test(lCode.trim())) {
+    if (!/^(K-(0[1-9]|[1-9][0-9])|SIER-[A-Z0-9-]+)$/i.test(lCode.trim())) {
       setFormError(
-        "Pelanggaran Kamus Data: Format kode kavling harus K-01 s.d. K-12 atau SIER-XXX."
+        "Pelanggaran Kamus Data: Format kode kavling harus K-01 s.d. K-99 atau SIER-XXX."
       );
       return;
     }
@@ -186,7 +186,7 @@ export function LocationModal({
             <span className="text-[#334155]">
               Standar Kode Kavling:{" "}
               <strong className="font-mono text-[#1E40AF]">
-                K-01 s.d. K-12
+                K-01 s.d. K-99
               </strong>
             </span>
             <span className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">

@@ -31,6 +31,7 @@ export function ZoneDistributionCard({
     let totalVacantAll = 0;
 
     for (const loc of locations) {
+      if (loc.is_active === false) continue;
       const zoneName = loc.zone_block?.trim() || "Zona Lainnya";
       const area = Number.isFinite(loc.area_sqm) ? loc.area_sqm : 0;
 

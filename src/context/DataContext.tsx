@@ -58,9 +58,9 @@ const SYSTEM_KAMUS_RULES: KamusDataRule[] = [
     id: "RULE-KAV-01",
     kategori_aturan: "Format Kode Kavling Baku",
     target_skema: "locations.sier_kavling_code",
-    nilai_baku: "Regex: ^K-(0[1-9]|1[0-2])$ (K-01 s.d. K-12)",
+    nilai_baku: "Regex: ^K-(0[1-9]|[1-9][0-9])$ (K-01 s.d. K-99)",
     keterangan:
-      "Menyeragamkan kode kavling lintas divisi pada rentang K-01 s.d. K-12 agar kompatibel dengan pemetaan kawasan SIER-09.",
+      "Menyeragamkan kode kavling lintas divisi pada rentang K-01 s.d. K-99 agar kompatibel dengan pemetaan kawasan SIER-09.",
     is_active: true,
     updated_by: "Divisi IT",
     updated_at: "2026-12-01T00:00:00.000Z",
@@ -147,6 +147,7 @@ interface DataContextValue {
       meter_number?: string;
       monthly_usage?: number;
       billing_period?: string;
+      is_active?: boolean;
       local_code_utilitas?: string | null;
     }
   ) => Promise<UtilityRecordDTO>;
@@ -371,6 +372,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         meter_number?: string;
         monthly_usage?: number;
         billing_period?: string;
+        is_active?: boolean;
         local_code_utilitas?: string | null;
       }
     ) => {
@@ -477,17 +479,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const activeError = user ? error : null;
 
   const dashboardStats = useMemo<DashboardStats>(() => {
-    const activeTenants = activeTenantsList.filter(
+    const onlyActiveTenants = activeTenantsList.filter(
       (t) => t.status === "ACTIVE"
-    ).length;
-    const totalKavlings = activeLocationsList.length;
-    const occupiedKavlings = activeLocationsList.filter((l) => {
+    );
+    const onlyActiveLocations = activeLocationsList.filter(
+      (l) => l.is_active !== false
+    );
+    const activeTenants = onlyActiveTenants.length;
+    const totalKavlings = onlyActiveLocations.length;
+    const occupiedKavlings = onlyActiveLocations.filter((l) => {
       if (Array.isArray(l.occupancies)) {
         return l.occupancies.some((o) => o.status === "ACTIVE");
       }
       return l.occupancy_status === "OCCUPIED";
     }).length;
-    const reservedKavlings = activeLocationsList.filter(
+    const reservedKavlings = onlyActiveLocations.filter(
       (l) => l.occupancy_status === "RESERVED"
     ).length;
     const vacantKavlings = Math.max(
@@ -540,15 +546,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     ];
 
     const divisionCompliance = divisions.map((d) => {
-      const totalCount = Math.max(activeTenantsList.length, 1);
-      const mappedCount = activeTenantsList.filter((t) =>
+      const totalCount = Math.max(onlyActiveTenants.length, 1);
+      const mappedCount = onlyActiveTenants.filter((t) =>
         (t.code_mappings ?? []).some((m) => m.division === d.key)
       ).length;
       const pendingPenalty = pendingDbValidations.filter(
         (v) => v.source_division === d.key
       ).length;
       const rawScore =
-        activeTenantsList.length === 0
+        onlyActiveTenants.length === 0
           ? 0
           : Math.round(
               (Math.max(0, mappedCount - pendingPenalty * 0.5) / totalCount) *
@@ -559,13 +565,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         divisionKey: d.key,
         score: Math.min(100, Math.max(0, rawScore)),
         validCount: mappedCount,
-        totalCount: activeTenantsList.length,
+        totalCount: onlyActiveTenants.length,
         target: 80,
       };
     });
 
     const avgDivScore =
-      activeTenantsList.length === 0
+      onlyActiveTenants.length === 0
         ? 0
         : divisionCompliance.reduce((acc, d) => acc + d.score, 0) /
           divisionCompliance.length;
@@ -573,7 +579,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
     return {
       totalActiveTenants: activeTenants,
-      totalTenants: activeTenantsList.length,
+      totalTenants: onlyActiveTenants.length,
       totalKavlings,
       occupiedKavlings,
       reservedKavlings,

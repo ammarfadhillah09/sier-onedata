@@ -22,9 +22,26 @@ export function ItDashboardView() {
     error,
   } = useData();
 
-  const totalCodeMappings = useMemo(
-    () => tenants.reduce((sum, t) => sum + (t.code_mappings?.length ?? 0), 0),
+  const activeTenants = useMemo(
+    () => tenants.filter((t) => t.status === "ACTIVE"),
     [tenants]
+  );
+  const activeLocations = useMemo(
+    () => locations.filter((l) => l.is_active !== false),
+    [locations]
+  );
+  const activeUtilities = useMemo(
+    () => utilities.filter((u) => u.is_active !== false),
+    [utilities]
+  );
+
+  const totalCodeMappings = useMemo(
+    () =>
+      activeTenants.reduce(
+        (sum, t) => sum + (t.code_mappings?.length ?? 0),
+        0
+      ),
+    [activeTenants]
   );
 
   const ruleStats = useMemo(() => {
@@ -56,19 +73,19 @@ export function ItDashboardView() {
       method: "GET",
       path: "/api/v1/tenants",
       description: "Master Tenant baku & pemetaan kode lokal lintas divisi",
-      recordCount: `${tenants.length} Entitas`,
+      recordCount: `${activeTenants.length} Entitas`,
     },
     {
       method: "GET",
       path: "/api/v1/locations",
       description: "Master Kavling & relasi hunian Many-to-Many SIER-09",
-      recordCount: `${locations.length} Kavling`,
+      recordCount: `${activeLocations.length} Kavling`,
     },
     {
       method: "GET",
       path: "/api/v1/utilities",
       description: "Rekam sambungan air industri, listrik & IPAL",
-      recordCount: `${utilities.length} Sambungan`,
+      recordCount: `${activeUtilities.length} Sambungan`,
     },
     {
       method: "GET",
@@ -118,7 +135,7 @@ export function ItDashboardView() {
           footer={
             loading
               ? "..."
-              : `${tenants.length} Tenant • ${locations.length} Kavling • ${utilities.length} Utilitas`
+              : `${activeTenants.length} Tenant • ${activeLocations.length} Kavling • ${activeUtilities.length} Utilitas`
           }
         />
 

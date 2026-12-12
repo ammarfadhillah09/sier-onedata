@@ -56,10 +56,24 @@ export async function PATCH(
       const existingTenantIds = normalizeIdList(
         existing.occupancies.map((o) => o.tenantId)
       );
+
+      if (
+        body.is_active === false &&
+        existing.is_active &&
+        existingTenantIds.length > 0
+      ) {
+        return {
+          kind: "archive_blocked_active_occupancy" as const,
+          kavlingCode: existing.sier_kavling_code,
+          activeCount: existingTenantIds.length,
+        };
+      }
+
       const beforeJson = {
         zone_block: existing.zone_block,
         area_sqm: existing.area_sqm,
         occupancy_status: existing.occupancy_status,
+        is_active: existing.is_active,
         tenant_id: existingTenantIds[0] ?? null,
         tenant_ids: existingTenantIds,
       };
@@ -120,6 +134,11 @@ export async function PATCH(
             ? OccupancyStatus.RESERVED
             : OccupancyStatus.VACANT;
 
+      const nextIsActive =
+        typeof body.is_active === "boolean"
+          ? body.is_active
+          : existing.is_active;
+
       await tx.location.update({
         where: { id },
         data: {
@@ -129,6 +148,7 @@ export async function PATCH(
               ? Number(body.area_sqm)
               : existing.area_sqm,
           occupancy_status: nextOccupancyStatus,
+          is_active: nextIsActive,
         },
       });
 
@@ -214,10 +234,16 @@ export async function PATCH(
       }
 
       const nextIds = normalizeIdList(next.occupancies.map((o) => o.tenantId));
+      const auditAction =
+        existing.is_active !== next.is_active
+          ? next.is_active
+            ? "LOCATION_RESTORED"
+            : "LOCATION_ARCHIVED"
+          : "LOCATION_UPDATED";
 
       await writeAuditLog(tx, {
         actor_id: auth.user.id,
-        action: "LOCATION_UPDATED",
+        action: auditAction,
         entity_type: "Location",
         entity_id: next.id,
         before_json: beforeJson,
@@ -226,13 +252,14 @@ export async function PATCH(
           zone_block: next.zone_block,
           area_sqm: next.area_sqm,
           occupancy_status: next.occupancy_status,
+          is_active: next.is_active,
           tenant_id: nextIds[0] ?? null,
           tenant_ids: nextIds,
           ...(savedAsetCode ? { local_code_aset: savedAsetCode } : {}),
         },
       });
 
-      return next;
+      return { kind: "ok" as const, location: next };
     }, DEFAULT_TX_OPTIONS);
 
     if (!updated) {
@@ -246,9 +273,23 @@ export async function PATCH(
       );
     }
 
+    if (updated.kind === "archive_blocked_active_occupancy") {
+      return NextResponse.json<ApiResponse<null>>(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: "ARCHIVE_BLOCKED_ACTIVE_OCCUPANCY",
+            message: `Kavling ${updated.kavlingCode} tidak dapat diarsipkan karena masih memiliki ${updated.activeCount} relasi hunian tenant berstatus ACTIVE. Akhiri hunian terlebih dahulu.`,
+          },
+        },
+        { status: 409 }
+      );
+    }
+
     return NextResponse.json<ApiResponse<LocationDTO>>({
       success: true,
-      data: toLocationDTO(updated),
+      data: toLocationDTO(updated.location),
       error: null,
     });
   } catch (err) {

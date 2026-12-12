@@ -108,7 +108,7 @@ export function exportDashboardPdf(
           "0 Duplikasi (terkonsolidasi lintas divisi)",
         ],
         [
-          "Okupansi Kavling (K-01 s.d. K-12)",
+          "Okupansi Kavling (K-01 s.d. K-99)",
           `${stats.occupiedKavlings} / ${stats.totalKavlings} Kavling (${stats.occupancyRate}%)`,
           `Occupied: ${stats.occupiedKavlings} | Reserved: ${stats.reservedKavlings} | Vacant: ${stats.vacantKavlings}`,
         ],

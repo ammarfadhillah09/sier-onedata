@@ -38,15 +38,36 @@ export function UtilitasDashboardView() {
   const actorName =
     user?.full_name.split("(")[0].trim() ?? "PIC Divisi Utilitas";
 
+  const activeTenants = useMemo(
+    () => tenants.filter((t) => t.status === "ACTIVE"),
+    [tenants]
+  );
+  const activeLocations = useMemo(
+    () => locations.filter((l) => l.is_active !== false),
+    [locations]
+  );
+  const activeUtilities = useMemo(
+    () => utilities.filter((u) => u.is_active !== false),
+    [utilities]
+  );
+
   const utilitySummary = useMemo(() => {
-    const distinctMeters = new Set(utilities.map((u) => u.meter_number)).size;
-    const servedTenants = new Set(utilities.map((u) => u.tenant_id)).size;
-    const waterCount = utilities.filter((u) => u.utility_type === "WATER").length;
-    const electricCount = utilities.filter(
+    const distinctMeters = new Set(
+      activeUtilities.map((u) => u.meter_number)
+    ).size;
+    const servedTenants = new Set(
+      activeUtilities.map((u) => u.tenant_id)
+    ).size;
+    const waterCount = activeUtilities.filter(
+      (u) => u.utility_type === "WATER"
+    ).length;
+    const electricCount = activeUtilities.filter(
       (u) => u.utility_type === "ELECTRICITY"
     ).length;
-    const ipalCount = utilities.filter((u) => u.utility_type === "IPAL").length;
-    const utilitasMappingCount = tenants.filter((t) =>
+    const ipalCount = activeUtilities.filter(
+      (u) => u.utility_type === "IPAL"
+    ).length;
+    const utilitasMappingCount = activeTenants.filter((t) =>
       (t.code_mappings ?? []).some((m) => m.division === "UTILITAS")
     ).length;
     return {
@@ -57,7 +78,7 @@ export function UtilitasDashboardView() {
       ipalCount,
       utilitasMappingCount,
     };
-  }, [utilities, tenants]);
+  }, [activeUtilities, activeTenants]);
 
   const pendingGates = useMemo(
     () => validations.filter((v) => v.status === "PENDING"),
@@ -194,7 +215,7 @@ export function UtilitasDashboardView() {
           title="Sambungan Utilitas Aktif"
           badge={loading ? "..." : `${utilitySummary.distinctMeters} Meteran`}
           badgeTone="emerald"
-          value={loading ? "..." : `${utilities.length} Sambungan`}
+          value={loading ? "..." : `${activeUtilities.length} Sambungan`}
           footer={
             <>
               {utilitySummary.waterCount} Air &bull;{" "}
@@ -211,7 +232,7 @@ export function UtilitasDashboardView() {
           value={
             loading
               ? "..."
-              : `${utilitySummary.servedTenants} / ${tenants.length} Tenant`
+              : `${utilitySummary.servedTenants} / ${activeTenants.length} Tenant`
           }
           footer={
             <>
@@ -321,7 +342,7 @@ export function UtilitasDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Tenant ({tenants.length})
+                Master Tenant ({activeTenants.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only
@@ -333,7 +354,7 @@ export function UtilitasDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Lokasi / Kavling ({locations.length})
+                Master Lokasi / Kavling ({activeLocations.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only
@@ -345,7 +366,7 @@ export function UtilitasDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Utilitas ({utilities.length})
+                Master Utilitas ({activeUtilities.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#15803D]">
                 Akses Edit Penuh
@@ -360,7 +381,7 @@ export function UtilitasDashboardView() {
           mode="create"
           tenants={tenants}
           locations={locations}
-          utilitiesCount={utilities.length}
+          utilitiesCount={activeUtilities.length}
           onRefreshAll={refreshAll}
           onClose={() => setCreateModalOpen(false)}
           onCreate={addUtility}

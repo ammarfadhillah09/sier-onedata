@@ -88,6 +88,14 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
     label: "Pembaruan Data Tenant",
     badgeClass: "bg-blue-50 text-[#083B70] border-blue-200",
   },
+  TENANT_ARCHIVED: {
+    label: "Pengarsipan Tenant",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  TENANT_RESTORED: {
+    label: "Pemulihan Tenant",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
   LOCATION_CREATED: {
     label: "Registrasi Kavling Baru",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -95,6 +103,14 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
   LOCATION_UPDATED: {
     label: "Pembaruan Data Kavling",
     badgeClass: "bg-blue-50 text-[#083B70] border-blue-200",
+  },
+  LOCATION_ARCHIVED: {
+    label: "Pengarsipan Kavling",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  LOCATION_RESTORED: {
+    label: "Pemulihan Kavling",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
   LOCATION_ASSIGNED: {
     label: "Penetapan Hunian Kavling",
@@ -107,6 +123,14 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
   UTILITY_UPDATED: {
     label: "Pembaruan Data Utilitas",
     badgeClass: "bg-blue-50 text-[#083B70] border-blue-200",
+  },
+  UTILITY_ARCHIVED: {
+    label: "Pengarsipan Utilitas",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  UTILITY_RESTORED: {
+    label: "Pemulihan Utilitas",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
   VALIDATION_COMMIT: {
     label: "Komit Staging Validasi",

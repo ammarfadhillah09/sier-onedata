@@ -36,13 +36,26 @@ export function AsetDashboardView() {
 
   const actorName = user?.full_name.split("(")[0].trim() ?? "PIC Divisi Aset";
 
+  const activeTenants = useMemo(
+    () => tenants.filter((t) => t.status === "ACTIVE"),
+    [tenants]
+  );
+  const activeLocations = useMemo(
+    () => locations.filter((l) => l.is_active !== false),
+    [locations]
+  );
+  const activeUtilities = useMemo(
+    () => utilities.filter((u) => u.is_active !== false),
+    [utilities]
+  );
+
   const areaMetrics = useMemo(() => {
     let totalAreaSqm = 0;
     let occupiedAreaSqm = 0;
     let multiTenantCount = 0;
     let validCodeCount = 0;
 
-    for (const loc of locations) {
+    for (const loc of activeLocations) {
       const area = Number.isFinite(loc.area_sqm) ? loc.area_sqm : 0;
       totalAreaSqm += area;
       const activeOccs = getActiveLocationOccupancies(loc);
@@ -54,7 +67,7 @@ export function AsetDashboardView() {
       if (activeOccs.length > 1) {
         multiTenantCount += 1;
       }
-      if (/^(K-(0[1-9]|1[0-2])|SIER-[A-Z0-9-]+)$/i.test(loc.sier_kavling_code) && area > 0) {
+      if (/^(K-(0[1-9]|[1-9][0-9])|SIER-[A-Z0-9-]+)$/i.test(loc.sier_kavling_code) && area > 0) {
         validCodeCount += 1;
       }
     }
@@ -65,7 +78,7 @@ export function AsetDashboardView() {
       multiTenantCount,
       validCodeCount,
     };
-  }, [locations]);
+  }, [activeLocations]);
 
   const pendingGates = useMemo(
     () => validations.filter((v) => v.status === "PENDING"),
@@ -93,13 +106,13 @@ export function AsetDashboardView() {
   const kavlingConflictTotal = doubleKavlingCount + multiTenantPendingCount;
 
   const spatialSyncRate = useMemo(() => {
-    if (locations.length === 0) return 0;
+    if (activeLocations.length === 0) return 0;
     const effective = Math.max(
       0,
       areaMetrics.validCodeCount - doubleKavlingCount
     );
-    return Math.round((effective / locations.length) * 1000) / 10;
-  }, [locations.length, areaMetrics.validCodeCount, doubleKavlingCount]);
+    return Math.round((effective / activeLocations.length) * 1000) / 10;
+  }, [activeLocations.length, areaMetrics.validCodeCount, doubleKavlingCount]);
 
   const priorityQueue = useMemo(() => {
     const items: Array<{
@@ -210,7 +223,7 @@ export function AsetDashboardView() {
             loading ? "..." : `${areaMetrics.multiTenantCount} Multi-Tenant`
           }
           badgeTone="blue"
-          value={loading ? "..." : `${locations.length} Kavling`}
+          value={loading ? "..." : `${activeLocations.length} Kavling`}
           footer={
             <>
               {dashboardStats.occupiedKavlings} Terisi &bull;{" "}
@@ -257,7 +270,7 @@ export function AsetDashboardView() {
           value={loading ? "..." : `${spatialSyncRate}% Sinkron`}
           footer={
             <>
-              {locations.length} data kavling siap di{" "}
+              {activeLocations.length} data kavling siap di{" "}
               <code className="font-mono text-[#1E40AF]">/api/v1/locations</code>
             </>
           }
@@ -341,7 +354,7 @@ export function AsetDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Tenant ({tenants.length})
+                Master Tenant ({activeTenants.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only
@@ -353,7 +366,7 @@ export function AsetDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Lokasi / Kavling ({locations.length})
+                Master Lokasi / Kavling ({activeLocations.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#15803D]">
                 Akses Edit Penuh
@@ -365,7 +378,7 @@ export function AsetDashboardView() {
               className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
               <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
-                Master Utilitas ({utilities.length})
+                Master Utilitas ({activeUtilities.length})
               </span>
               <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only

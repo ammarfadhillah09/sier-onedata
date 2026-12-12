@@ -95,6 +95,7 @@ model Location {
   zone_block        String
   area_sqm          Float
   occupancy_status  OccupancyStatus @default(VACANT)
+  is_active         Boolean         @default(true)
   created_at        DateTime        @default(now())
   updated_at        DateTime        @updatedAt
 
@@ -149,6 +150,7 @@ model UtilityRecord {
   meter_number   String
   monthly_usage  Float
   billing_period String
+  is_active      Boolean     @default(true)
   created_at     DateTime    @default(now())
   updated_at     DateTime    @updatedAt
 

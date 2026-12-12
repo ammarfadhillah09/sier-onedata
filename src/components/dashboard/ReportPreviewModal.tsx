@@ -121,7 +121,7 @@ export function ReportPreviewModal({
                     className="rounded border-[#CBD5E1] text-[#0F3D68]"
                   />
                   <span className="font-medium text-[#0F172A]">
-                    Ringkasan Eksekutif &amp; Okupansi Kavling (K-01 s.d. K-12)
+                    Ringkasan Eksekutif &amp; Okupansi Kavling (K-01 s.d. K-99)
                   </span>
                 </label>
                 <label className="flex items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 cursor-pointer">

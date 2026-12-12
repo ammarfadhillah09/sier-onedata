@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, Search } from "lucide-react";
+import { Archive, Eye, RotateCcw, Search } from "lucide-react";
 import { BisnisImportModal } from "@/components/bisnis/BisnisImportModal";
 import { BisnisLocationDetailModal } from "@/components/bisnis/BisnisLocationDetailModal";
 import { BisnisTenantModal } from "@/components/bisnis/BisnisTenantModal";
@@ -75,7 +75,20 @@ export function BisnisMasterDataView() {
   const activeTab =
     tabOverride && tabOverride.forUrlTab === urlTab ? tabOverride.tab : urlTab;
   const [search, setSearch] = useState("");
+  const [archiveFilter, setArchiveFilter] = useState<
+    "ACTIVE" | "ARCHIVED" | "ALL"
+  >("ACTIVE");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+
+  const [archiveConfirm, setArchiveConfirm] = useState<{
+    kind: "tenant" | "location" | "utility";
+    id: string;
+    code: string;
+    label: string;
+    nextActive: boolean;
+  } | null>(null);
+  const [archiveSubmitting, setArchiveSubmitting] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
 
   const [selectedTenantState, setSelectedTenantState] = useState<{
     id: string;
@@ -135,15 +148,33 @@ export function BisnisMasterDataView() {
     return map;
   }, [dashboardStats.activeConflicts]);
 
-  const totalCodeMappings = useMemo(
-    () => tenants.reduce((sum, t) => sum + (t.code_mappings?.length ?? 0), 0),
+  const activeTenantsList = useMemo(
+    () => tenants.filter((t) => t.status === "ACTIVE"),
     [tenants]
+  );
+  const activeLocationsList = useMemo(
+    () => locations.filter((l) => l.is_active !== false),
+    [locations]
+  );
+  const activeUtilitiesList = useMemo(
+    () => utilities.filter((u) => u.is_active !== false),
+    [utilities]
+  );
+
+  const totalCodeMappings = useMemo(
+    () =>
+      activeTenantsList.reduce(
+        (sum, t) => sum + (t.code_mappings?.length ?? 0),
+        0
+      ),
+    [activeTenantsList]
   );
 
   const filteredTenants = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tenants.filter((t) => {
-      if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+      if (archiveFilter === "ACTIVE" && t.status !== "ACTIVE") return false;
+      if (archiveFilter === "ARCHIVED" && t.status === "ACTIVE") return false;
       if (!q) return true;
       const tenantOccs = getActiveTenantOccupancies(t, locations);
       const localCodes = (t.code_mappings ?? [])
@@ -163,11 +194,14 @@ export function BisnisMasterDataView() {
         localCodes.includes(q)
       );
     });
-  }, [tenants, locations, search, statusFilter]);
+  }, [tenants, locations, search, archiveFilter]);
 
   const filteredLocations = useMemo(() => {
     const q = search.trim().toLowerCase();
     return locations.filter((l) => {
+      const isLocActive = l.is_active !== false;
+      if (archiveFilter === "ACTIVE" && !isLocActive) return false;
+      if (archiveFilter === "ARCHIVED" && isLocActive) return false;
       if (statusFilter !== "ALL" && l.occupancy_status !== statusFilter) {
         return false;
       }
@@ -187,11 +221,14 @@ export function BisnisMasterDataView() {
         asetCodes.some((c) => c.toLowerCase().includes(q))
       );
     });
-  }, [locations, tenants, search, statusFilter]);
+  }, [locations, tenants, search, archiveFilter, statusFilter]);
 
   const filteredUtilities = useMemo(() => {
     const q = search.trim().toLowerCase();
     return utilities.filter((u) => {
+      const isUtActive = u.is_active !== false;
+      if (archiveFilter === "ACTIVE" && !isUtActive) return false;
+      if (archiveFilter === "ARCHIVED" && isUtActive) return false;
       if (statusFilter !== "ALL" && u.utility_type !== statusFilter) {
         return false;
       }
@@ -206,12 +243,43 @@ export function BisnisMasterDataView() {
         (u.location?.sier_kavling_code.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [utilities, tenants, search, statusFilter]);
+  }, [utilities, tenants, search, archiveFilter, statusFilter]);
 
   const handleSwitchTab = (tab: MasterDataTab) => {
     setTabOverride({ forUrlTab: urlTab, tab });
+    setArchiveFilter("ACTIVE");
     setStatusFilter("ALL");
     setSearch("");
+  };
+
+  const handleConfirmArchiveToggle = async () => {
+    if (!archiveConfirm) return;
+    setArchiveSubmitting(true);
+    setArchiveError(null);
+    try {
+      if (archiveConfirm.kind === "tenant") {
+        await editTenant(archiveConfirm.id, {
+          status: archiveConfirm.nextActive ? "ACTIVE" : "INACTIVE",
+        });
+      } else if (archiveConfirm.kind === "location") {
+        await editLocation(archiveConfirm.id, {
+          is_active: archiveConfirm.nextActive,
+        });
+      } else {
+        await editUtility(archiveConfirm.id, {
+          is_active: archiveConfirm.nextActive,
+        });
+      }
+      setArchiveConfirm(null);
+    } catch (err) {
+      setArchiveError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memperbarui status arsip data."
+      );
+    } finally {
+      setArchiveSubmitting(false);
+    }
   };
 
   const canAddCurrentTab =
@@ -305,7 +373,7 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Tenant ({tenants.length})</span>
+              <span>Master Tenant ({activeTenantsList.length})</span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowTenantWrite
@@ -326,7 +394,7 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Lokasi / Kavling ({locations.length})</span>
+              <span>Master Lokasi / Kavling ({activeLocationsList.length})</span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowLocationWrite
@@ -347,7 +415,7 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Utilitas ({utilities.length})</span>
+              <span>Master Utilitas ({activeUtilitiesList.length})</span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowUtilityWrite
@@ -381,38 +449,48 @@ export function BisnisMasterDataView() {
               </div>
 
               <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter Status Arsip"
+                value={archiveFilter}
+                onChange={(e) =>
+                  setArchiveFilter(
+                    e.target.value as "ACTIVE" | "ARCHIVED" | "ALL"
+                  )
+                }
                 className="rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-medium text-[#334155] focus:border-[#0F3D68] focus:outline-none"
               >
-                {activeTab === "tenants" && (
-                  <>
-                    <option value="ALL">Status: Semua Tenant</option>
-                    <option value="ACTIVE">Status: Aktif</option>
-                    <option value="INACTIVE">Status: Non-Aktif</option>
-                  </>
-                )}
-                {activeTab === "locations" && (
-                  <>
-                    <option value="ALL">
-                      Status Okupansi: Semua ({locations.length})
-                    </option>
-                    <option value="OCCUPIED">OCCUPIED</option>
-                    <option value="RESERVED">RESERVED</option>
-                    <option value="VACANT">VACANT</option>
-                  </>
-                )}
-                {activeTab === "utilities" && (
-                  <>
-                    <option value="ALL">
-                      Status Layanan: Semua ({utilities.length})
-                    </option>
-                    <option value="WATER">Air Industri (WATER)</option>
-                    <option value="ELECTRICITY">Listrik (ELECTRICITY)</option>
-                    <option value="IPAL">IPAL</option>
-                  </>
-                )}
+                <option value="ACTIVE">Status: Aktif</option>
+                <option value="ARCHIVED">Status: Arsip / Nonaktif</option>
+                <option value="ALL">Status: Semua</option>
               </select>
+
+              {activeTab !== "tenants" && (
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-medium text-[#334155] focus:border-[#0F3D68] focus:outline-none"
+                >
+                  {activeTab === "locations" && (
+                    <>
+                      <option value="ALL">
+                        Okupansi: Semua ({activeLocationsList.length})
+                      </option>
+                      <option value="OCCUPIED">OCCUPIED</option>
+                      <option value="RESERVED">RESERVED</option>
+                      <option value="VACANT">VACANT</option>
+                    </>
+                  )}
+                  {activeTab === "utilities" && (
+                    <>
+                      <option value="ALL">
+                        Layanan: Semua ({activeUtilitiesList.length})
+                      </option>
+                      <option value="WATER">Air Industri (WATER)</option>
+                      <option value="ELECTRICITY">Listrik (ELECTRICITY)</option>
+                      <option value="IPAL">IPAL</option>
+                    </>
+                  )}
+                </select>
+              )}
             </div>
 
             {/* Tab 1: Master Tenant */}
@@ -560,8 +638,8 @@ export function BisnisMasterDataView() {
                                     Aktif
                                   </span>
                                 ) : (
-                                  <span className="inline-block rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                                    Non-Aktif
+                                  <span className="inline-block rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+                                    Arsip / Nonaktif
                                   </span>
                                 )}
                               </td>
@@ -582,15 +660,57 @@ export function BisnisMasterDataView() {
                                     <Eye className="h-3.5 w-3.5" />
                                   </button>
                                   {allowTenantWrite && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setTenantModal({ mode: "edit", item: t })
-                                      }
-                                      className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
-                                    >
-                                      Edit
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setTenantModal({
+                                            mode: "edit",
+                                            item: t,
+                                          })
+                                        }
+                                        className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                      >
+                                        Edit
+                                      </button>
+                                      {t.status === "ACTIVE" ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setArchiveError(null);
+                                            setArchiveConfirm({
+                                              kind: "tenant",
+                                              id: t.id,
+                                              code: t.sier_tenant_code,
+                                              label: t.legal_name,
+                                              nextActive: false,
+                                            });
+                                          }}
+                                          className="inline-flex h-7 items-center gap-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 px-2.5 text-[12px] font-semibold text-amber-800"
+                                        >
+                                          <Archive className="h-3.5 w-3.5" />
+                                          Arsipkan
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setArchiveError(null);
+                                            setArchiveConfirm({
+                                              kind: "tenant",
+                                              id: t.id,
+                                              code: t.sier_tenant_code,
+                                              label: t.legal_name,
+                                              nextActive: true,
+                                            });
+                                          }}
+                                          className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 text-[12px] font-semibold text-emerald-800"
+                                        >
+                                          <RotateCcw className="h-3.5 w-3.5" />
+                                          Pulihkan
+                                        </button>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </td>
@@ -717,20 +837,27 @@ export function BisnisMasterDataView() {
                               )}
                             </td>
                             <td className="px-4 py-3.5 whitespace-nowrap">
-                              <span
-                                className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                                  activeOccs.length > 0 ||
-                                  loc.occupancy_status === "OCCUPIED"
-                                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                                    : loc.occupancy_status === "RESERVED"
-                                      ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
-                                      : "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]"
-                                }`}
-                              >
-                                {activeOccs.length > 0
-                                  ? "OCCUPIED"
-                                  : loc.occupancy_status}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                    activeOccs.length > 0 ||
+                                    loc.occupancy_status === "OCCUPIED"
+                                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                                      : loc.occupancy_status === "RESERVED"
+                                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
+                                        : "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]"
+                                  }`}
+                                >
+                                  {activeOccs.length > 0
+                                    ? "OCCUPIED"
+                                    : loc.occupancy_status}
+                                </span>
+                                {loc.is_active === false && (
+                                  <span className="inline-block rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+                                    Arsip / Nonaktif
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-2">
@@ -744,18 +871,57 @@ export function BisnisMasterDataView() {
                                   <Eye className="h-3.5 w-3.5" />
                                 </button>
                                 {allowLocationWrite && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setLocationModal({
-                                        mode: "edit",
-                                        item: loc,
-                                      })
-                                    }
-                                    className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
-                                  >
-                                    Edit
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setLocationModal({
+                                          mode: "edit",
+                                          item: loc,
+                                        })
+                                      }
+                                      className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                    >
+                                      Edit
+                                    </button>
+                                    {loc.is_active !== false ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setArchiveError(null);
+                                          setArchiveConfirm({
+                                            kind: "location",
+                                            id: loc.id,
+                                            code: loc.sier_kavling_code,
+                                            label: loc.zone_block,
+                                            nextActive: false,
+                                          });
+                                        }}
+                                        className="inline-flex h-7 items-center gap-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 px-2.5 text-[12px] font-semibold text-amber-800"
+                                      >
+                                        <Archive className="h-3.5 w-3.5" />
+                                        Arsipkan
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setArchiveError(null);
+                                          setArchiveConfirm({
+                                            kind: "location",
+                                            id: loc.id,
+                                            code: loc.sier_kavling_code,
+                                            label: loc.zone_block,
+                                            nextActive: true,
+                                          });
+                                        }}
+                                        className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 text-[12px] font-semibold text-emerald-800"
+                                      >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        Pulihkan
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             </td>
@@ -780,6 +946,7 @@ export function BisnisMasterDataView() {
                       <th className="px-4 py-3">Layanan &amp; Pemakaian</th>
                       <th className="px-4 py-3">Nomor Meter</th>
                       <th className="px-4 py-3">Periode</th>
+                      <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
                   </thead>
@@ -787,7 +954,7 @@ export function BisnisMasterDataView() {
                     {filteredUtilities.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={8}
                           className="px-4 py-12 text-center text-[#64748B]"
                         >
                           Data utilitas tidak ditemukan.
@@ -838,6 +1005,17 @@ export function BisnisMasterDataView() {
                             <td className="px-4 py-3.5 font-mono text-[12px] text-[#64748B]">
                               {ut.billing_period}
                             </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              {ut.is_active !== false ? (
+                                <span className="inline-block rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                                  Aktif
+                                </span>
+                              ) : (
+                                <span className="inline-block rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+                                  Arsip / Nonaktif
+                                </span>
+                              )}
+                            </td>
                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
                               <div className="inline-flex items-center justify-end gap-2">
                                 <button
@@ -855,15 +1033,57 @@ export function BisnisMasterDataView() {
                                   <Eye className="h-3.5 w-3.5" />
                                 </button>
                                 {allowUtilityWrite && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setUtilityModal({ mode: "edit", item: ut })
-                                    }
-                                    className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
-                                  >
-                                    Edit
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setUtilityModal({
+                                          mode: "edit",
+                                          item: ut,
+                                        })
+                                      }
+                                      className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                    >
+                                      Edit
+                                    </button>
+                                    {ut.is_active !== false ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setArchiveError(null);
+                                          setArchiveConfirm({
+                                            kind: "utility",
+                                            id: ut.id,
+                                            code: ut.meter_number,
+                                            label: `${typeLabel} • ${ut.billing_period}`,
+                                            nextActive: false,
+                                          });
+                                        }}
+                                        className="inline-flex h-7 items-center gap-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 px-2.5 text-[12px] font-semibold text-amber-800"
+                                      >
+                                        <Archive className="h-3.5 w-3.5" />
+                                        Arsipkan
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setArchiveError(null);
+                                          setArchiveConfirm({
+                                            kind: "utility",
+                                            id: ut.id,
+                                            code: ut.meter_number,
+                                            label: `${typeLabel} • ${ut.billing_period}`,
+                                            nextActive: true,
+                                          });
+                                        }}
+                                        className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 text-[12px] font-semibold text-emerald-800"
+                                      >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        Pulihkan
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             </td>
@@ -943,6 +1163,92 @@ export function BisnisMasterDataView() {
             router.push("/validation-gate");
           }}
         />
+      )}
+
+      {archiveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="archive-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
+                  archiveConfirm.nextActive
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-amber-200 bg-amber-50 text-amber-700"
+                }`}
+              >
+                {archiveConfirm.nextActive ? (
+                  <RotateCcw className="h-5 w-5" />
+                ) : (
+                  <Archive className="h-5 w-5" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="archive-confirm-title"
+                  className="text-[16px] font-bold text-[#0F172A]"
+                >
+                  {archiveConfirm.nextActive
+                    ? "Konfirmasi Pemulihan Data"
+                    : "Konfirmasi Pengarsipan Data"}
+                </h2>
+                <p className="mt-1 text-[13px] text-[#475569]">
+                  {archiveConfirm.nextActive
+                    ? "Data berikut akan diaktifkan kembali ke daftar Master Data aktif:"
+                    : "Data berikut akan diarsipkan (soft-delete) tanpa menghapus riwayat database dan dapat dipulihkan kapan saja:"}
+                </p>
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[13px]">
+                  <div className="font-mono font-bold text-[#0F3D68]">
+                    {archiveConfirm.code}
+                  </div>
+                  <div className="mt-0.5 text-[#334155]">
+                    {archiveConfirm.label}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {archiveError && (
+              <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] font-medium text-rose-800">
+                {archiveError}
+              </div>
+            )}
+
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={archiveSubmitting}
+                onClick={() => {
+                  setArchiveError(null);
+                  setArchiveConfirm(null);
+                }}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={archiveSubmitting}
+                onClick={handleConfirmArchiveToggle}
+                className={`rounded-md px-4 py-2 text-[13px] font-semibold text-white transition-colors disabled:opacity-60 ${
+                  archiveConfirm.nextActive
+                    ? "bg-emerald-700 hover:bg-emerald-800"
+                    : "bg-amber-700 hover:bg-amber-800"
+                }`}
+              >
+                {archiveSubmitting
+                  ? "Memproses..."
+                  : archiveConfirm.nextActive
+                    ? "Ya, Pulihkan"
+                    : "Ya, Arsipkan"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

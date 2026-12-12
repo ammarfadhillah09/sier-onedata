@@ -160,6 +160,7 @@ export function toLocationDTO(
     zone_block: l.zone_block,
     area_sqm: l.area_sqm,
     occupancy_status: l.occupancy_status as OccupancyStatus,
+    is_active: l.is_active,
     tenant_id: primaryTenant?.id ?? null,
     tenant_ids: tenantsList.map((t) => t.id),
     created_at: l.created_at.toISOString(),
@@ -187,6 +188,7 @@ export function toUtilityRecordDTO(
     meter_number: u.meter_number,
     monthly_usage: u.monthly_usage,
     billing_period: u.billing_period,
+    is_active: u.is_active,
     created_at: u.created_at.toISOString(),
     updated_at: u.updated_at.toISOString(),
     tenant: u.tenant
