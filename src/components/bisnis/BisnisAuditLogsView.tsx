@@ -250,9 +250,8 @@ export function BisnisAuditLogsView() {
             Integritas Tabel Log
           </p>
           <p
-            className={`mt-2 text-[22px] font-bold ${
-              summaryStats.allHmacValid ? "text-[#15803D]" : "text-[#B91C1C]"
-            }`}
+            className={`mt-2 text-[22px] font-bold ${summaryStats.allHmacValid ? "text-[#15803D]" : "text-[#B91C1C]"
+              }`}
           >
             {summaryStats.allHmacValid
               ? "Terkunci (Immutable)"
@@ -295,7 +294,6 @@ export function BisnisAuditLogsView() {
             <option value="ASET">Divisi Aset</option>
             <option value="UTILITAS">Divisi Utilitas</option>
             <option value="IT_ADMIN">Divisi IT</option>
-            <option value="SEKRETARIAT">Sekretariat</option>
           </select>
 
           <select
@@ -546,7 +544,7 @@ export function BisnisAuditLogsView() {
                             <td className="px-4 py-2.5 text-center whitespace-nowrap">
                               <span className="inline-block rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
                                 {diff.changeKind === "added" &&
-                                selectedLog.before_json === null
+                                  selectedLog.before_json === null
                                   ? "Baru"
                                   : isChanged
                                     ? "Berubah"
@@ -571,11 +569,10 @@ export function BisnisAuditLogsView() {
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold ${
-                    selectedLog.is_hmac_valid === true
-                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                      : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-                  }`}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold ${selectedLog.is_hmac_valid === true
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                    : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                    }`}
                 >
                   {selectedLog.is_hmac_valid === true
                     ? "HMAC VALID • IMMUTABLE"
