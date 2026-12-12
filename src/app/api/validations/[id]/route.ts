@@ -3,13 +3,16 @@ import { OccupancyStatus, ValidationStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
+import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
 import {
   promoteApprovedValidation,
   type ValidationPromotionSummary,
 } from "@/lib/validation-promotion";
 import type {
   ApiResponse,
+  ConflictType as ApiConflictType,
   ReviewValidationRequest,
+  Role as ApiRole,
   ValidationGateDTO,
 } from "@/types/api";
 
@@ -104,6 +107,24 @@ export async function PATCH(
         return {
           kind: "already_reviewed" as const,
           currentStatus: existing.status,
+        };
+      }
+
+      const existingPayloadObj =
+        existing.payload_json &&
+        typeof existing.payload_json === "object" &&
+        !Array.isArray(existing.payload_json)
+          ? (existing.payload_json as Record<string, unknown>)
+          : {};
+      const requiredRole = getValidationAuthorityRole(
+        existing.conflict_type as ApiConflictType,
+        existingPayloadObj,
+        existing.source_division as ApiRole
+      );
+      if (auth.user.role !== requiredRole) {
+        return {
+          kind: "forbidden" as const,
+          requiredRole,
         };
       }
 
@@ -332,6 +353,20 @@ export async function PATCH(
           },
         },
         { status: 409 }
+      );
+    }
+
+    if (outcome.kind === "forbidden") {
+      return NextResponse.json<ApiResponse<null>>(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: "FORBIDDEN",
+            message: `Wewenang eksekusi antrean ini berada pada ${getRoleLabel(outcome.requiredRole)}.`,
+          },
+        },
+        { status: 403 }
       );
     }
 

@@ -95,6 +95,14 @@ export function UtilityModal({
   );
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
     if (mode !== "create") return;
 
     let active = true;
@@ -138,7 +146,6 @@ export function UtilityModal({
     };
   }, [mode, onRefreshAll]);
 
-  // Semua tenant & kavling dari API/database terbaru (tanpa filter penyembunyi)
   const utilityTenantOptions = utilityTenantsOverride ?? tenants;
   const utilityLocationOptions = utilityLocationsOverride ?? locations;
 
@@ -215,209 +222,236 @@ export function UtilityModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
       <form
         onSubmit={handleSaveUtility}
-        className="bg-white rounded-2xl border border-slate-200 w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 space-y-5"
+        className="bg-white rounded-lg border border-[#CBD5E1] w-[95vw] max-w-[580px] max-h-[90vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-[#083B70]">
-            {mode === "create"
-              ? "Tambah Data Utilitas"
-              : `Edit Utilitas ${item?.meter_number}`}
-          </h3>
+        <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-[16px] font-bold text-[#0F172A]">
+              {mode === "create"
+                ? "Tambah Sambungan Utilitas Baru"
+                : `Edit Utilitas ${item?.meter_number ?? ""}`}
+            </h3>
+            <p className="text-[12px] text-[#64748B] mt-0.5">
+              {mode === "create"
+                ? "Pencatatan meteran air industri, listrik kawasan, dan IPAL tertaut ke ID Induk Tenant."
+                : "Pembaruan nomor meter, pemakaian bulanan, dan periode oleh Divisi Utilitas."}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-500 hover:text-slate-800"
+            aria-label="Tutup modal utilitas"
+            className="rounded p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {formError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
-            {formError}
+        <div className="p-6 space-y-4">
+          <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <span className="text-[#334155]">
+              Klasifikasi Layanan:{" "}
+              <strong className="font-mono text-[#1E40AF]">
+                WATER / ELECTRICITY / IPAL
+              </strong>
+            </span>
+            <span className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
+              Pemilik Data: Divisi Utilitas
+            </span>
           </div>
-        )}
 
-        {mode === "create" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Tenant Induk
-              </label>
-              <select
-                value={effectiveUTenantId}
-                onChange={(e) => handleUtilityTenantChange(e.target.value)}
-                required
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-              >
-                {utilityTenantOptions.length === 0 && (
-                  <option value="">Belum ada tenant terdaftar</option>
-                )}
-                {utilityTenantOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.sier_tenant_code} — {t.legal_name}
-                    {t.status !== "ACTIVE" ? " (Non-Aktif)" : ""}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1.5 text-xs text-slate-600">
-                {loadingUtilityOptions
-                  ? "Memperbarui daftar tenant terbaru dari database..."
-                  : `${utilityTenantOptions.length} tenant dari database`}
-              </p>
+          {formError && (
+            <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12px] font-medium text-[#B91C1C]">
+              {formError}
             </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                Kavling Baku
-              </label>
-              <select
-                value={effectiveULocationId}
-                onChange={(e) => setULocationId(e.target.value)}
-                required
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-              >
-                {utilityHasAllocatedLocation ? (
-                  <>
-                    <optgroup label="Kavling Teralokasi untuk Tenant Ini">
-                      {utilityTenantLocations.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.sier_kavling_code} — {l.zone_block}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {utilityOtherLocations.length > 0 && (
-                      <optgroup label="Semua Kavling Lainnya">
-                        {utilityOtherLocations.map((l) => (
+          )}
+
+          {mode === "create" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                  Tenant Induk
+                </label>
+                <select
+                  value={effectiveUTenantId}
+                  onChange={(e) => handleUtilityTenantChange(e.target.value)}
+                  required
+                  className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-[13px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+                >
+                  {utilityTenantOptions.length === 0 && (
+                    <option value="">Belum ada tenant terdaftar</option>
+                  )}
+                  {utilityTenantOptions.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.sier_tenant_code} — {t.legal_name}
+                      {t.status !== "ACTIVE" ? " (Non-Aktif)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] text-[#64748B]">
+                  {loadingUtilityOptions
+                    ? "Memperbarui daftar tenant terbaru dari database..."
+                    : `${utilityTenantOptions.length} tenant dari database`}
+                </p>
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                  Kavling Baku
+                </label>
+                <select
+                  value={effectiveULocationId}
+                  onChange={(e) => setULocationId(e.target.value)}
+                  required
+                  className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-[13px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+                >
+                  {utilityHasAllocatedLocation ? (
+                    <>
+                      <optgroup label="Kavling Teralokasi untuk Tenant Ini">
+                        {utilityTenantLocations.map((l) => (
                           <option key={l.id} value={l.id}>
-                            {l.sier_kavling_code} — {l.zone_block} (
-                            {l.occupancy_status})
+                            {l.sier_kavling_code} — {l.zone_block}
                           </option>
                         ))}
                       </optgroup>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <option value="">— Pilih kavling —</option>
-                    {utilityLocationOptions.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.sier_kavling_code} — {l.zone_block} (
-                        {l.occupancy_status})
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
-              <p
-                className={`mt-1.5 text-xs ${
-                  utilityHasAllocatedLocation
-                    ? "text-emerald-700"
-                    : "text-amber-800"
-                }`}
+                      {utilityOtherLocations.length > 0 && (
+                        <optgroup label="Semua Kavling Lainnya">
+                          {utilityOtherLocations.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.sier_kavling_code} — {l.zone_block} (
+                              {l.occupancy_status})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <option value="">— Pilih kavling —</option>
+                      {utilityLocationOptions.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.sier_kavling_code} — {l.zone_block} (
+                          {l.occupancy_status})
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+                <p
+                  className={`mt-1.5 text-[11px] ${
+                    utilityHasAllocatedLocation
+                      ? "text-[#15803D]"
+                      : "text-[#B45309]"
+                  }`}
+                >
+                  {utilityHasAllocatedLocation
+                    ? `Terisi otomatis: ${utilityTenantLocations
+                        .map((l) => `${l.sier_kavling_code} (${l.zone_block})`)
+                        .join(", ")}`
+                    : `Tenant ini belum memiliki kavling teralokasi (${utilityLocationOptions.length} kavling tersedia).`}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                Jenis Layanan
+              </label>
+              <select
+                value={uType}
+                onChange={(e) => setUType(e.target.value as UtilityType)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-[13px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
               >
-                {utilityHasAllocatedLocation
-                  ? `Terisi otomatis (${utilityLocationOptions.length} kavling tersedia): ${utilityTenantLocations
-                      .map((l) => `${l.sier_kavling_code} (${l.zone_block})`)
-                      .join(", ")}`
-                  : `Tenant ini belum memiliki kavling teralokasi (${utilityLocationOptions.length} kavling tersedia).`}
-              </p>
+                <option value="WATER">WATER (Air Industri)</option>
+                <option value="ELECTRICITY">ELECTRICITY (Listrik)</option>
+                <option value="IPAL">IPAL</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                Nomor Meter
+              </label>
+              <input
+                type="text"
+                required
+                value={uMeter}
+                onChange={(e) => setUMeter(e.target.value)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-mono text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+              />
             </div>
           </div>
-        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-              Jenis Layanan
-            </label>
-            <select
-              value={uType}
-              onChange={(e) => setUType(e.target.value as UtilityType)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-            >
-              <option value="WATER">WATER (Air Industri)</option>
-              <option value="ELECTRICITY">ELECTRICITY (Listrik)</option>
-              <option value="IPAL">IPAL</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                Pemakaian Bulanan
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                required
+                value={uUsage}
+                onChange={(e) => setUUsage(e.target.value)}
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-mono text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+                Periode Tagih
+              </label>
+              <input
+                type="text"
+                required
+                value={uPeriod}
+                onChange={(e) => setUPeriod(e.target.value)}
+                placeholder="2026-11"
+                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-mono text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+              />
+            </div>
           </div>
+
           <div>
-            <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-              Nomor Meter
+            <label className="block text-[12px] font-semibold text-[#0F172A] mb-1.5">
+              Kode Lokal Utilitas (Opsional)
             </label>
             <input
               type="text"
-              required
-              value={uMeter}
-              onChange={(e) => setUMeter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
+              value={uLocalCodeUtilitas}
+              onChange={(e) => setULocalCodeUtilitas(e.target.value)}
+              placeholder="Contoh: UT-07"
+              className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-mono uppercase text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
             />
+            <p className="mt-1.5 text-[11px] text-[#64748B]">
+              Disimpan ke <code className="font-mono">code_mappings</code> untuk
+              tenant terkait agar tampil di kolom Mapping Kode Lokal (3 Divisi).
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-              Pemakaian Bulanan
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              required
-              value={uUsage}
-              onChange={(e) => setUUsage(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-              Periode Tagih
-            </label>
-            <input
-              type="text"
-              required
-              value={uPeriod}
-              onChange={(e) => setUPeriod(e.target.value)}
-              placeholder="2026-11"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-            Kode Lokal Utilitas (Opsional)
-          </label>
-          <input
-            type="text"
-            value={uLocalCodeUtilitas}
-            onChange={(e) => setULocalCodeUtilitas(e.target.value)}
-            placeholder="Contoh: UTL-KLS-106"
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono uppercase"
-          />
-          <p className="mt-1.5 text-xs text-slate-600">
-            Disimpan ke <code className="font-mono">code_mappings</code> untuk
-            tenant terkait agar tampil di kolom Mapping Kode Lokal (3 Divisi).
+        <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[11px] text-[#64748B]">
+            Perubahan tercatat otomatis di Audit Log Append-Only.
           </p>
-        </div>
-
-        <div className="flex justify-end gap-3 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-[#0B4A82] hover:bg-[#083B70] text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
-          >
-            {saving ? "Menyimpan..." : "Simpan & Catat Audit"}
-          </button>
+          <div className="flex items-center gap-2.5 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2 text-[13px] font-semibold text-[#334155]"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[13px] font-semibold disabled:opacity-50"
+            >
+              {saving ? "Menyimpan..." : "Simpan & Catat Audit"}
+            </button>
+          </div>
         </div>
       </form>
     </div>

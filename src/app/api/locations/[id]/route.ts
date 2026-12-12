@@ -21,7 +21,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(req, ["ASET", "IT_ADMIN"]);
+  const auth = await requireAuth(req, ["ASET"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await context.params;

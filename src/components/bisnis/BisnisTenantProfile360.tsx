@@ -36,8 +36,13 @@ interface BisnisTenantProfile360Props {
   utilities: UtilityRecordDTO[];
   auditLogs: AuditLogDTO[];
   initialTab?: BisnisDetailTab;
+  allowTenantWrite: boolean;
+  allowLocationWrite: boolean;
+  allowUtilityWrite: boolean;
   onBack: () => void;
   onEditTenant: (tenant: TenantDTO) => void;
+  onEditLocation?: (location: LocationDTO) => void;
+  onEditUtility?: (utility: UtilityRecordDTO) => void;
 }
 
 export function BisnisTenantProfile360({
@@ -46,8 +51,13 @@ export function BisnisTenantProfile360({
   utilities,
   auditLogs,
   initialTab = "summary",
+  allowTenantWrite,
+  allowLocationWrite,
+  allowUtilityWrite,
   onBack,
   onEditTenant,
+  onEditLocation,
+  onEditUtility,
 }: BisnisTenantProfile360Props) {
   const [subTab, setSubTab] = useState<BisnisDetailTab>(initialTab);
 
@@ -240,16 +250,26 @@ export function BisnisTenantProfile360({
                   Informasi Kepemilikan Bisnis
                 </h2>
                 <div className="flex items-center gap-2">
-                  <span className="rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
-                    Dikelola Divisi Bisnis
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onEditTenant(tenant)}
-                    className="rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]"
+                  <span
+                    className={`rounded border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      allowTenantWrite
+                        ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                    }`}
                   >
-                    Edit
-                  </button>
+                    {allowTenantWrite
+                      ? "Akses Edit • Pemilik: Divisi Bisnis"
+                      : "Read-Only • Pemilik: Divisi Bisnis"}
+                  </span>
+                  {allowTenantWrite && (
+                    <button
+                      type="button"
+                      onClick={() => onEditTenant(tenant)}
+                      className="rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]"
+                    >
+                      Edit
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -287,8 +307,16 @@ export function BisnisTenantProfile360({
                 <h2 className="text-[15px] font-bold text-[#0F172A]">
                   Lokasi &amp; Aset Kavling ({tenantOccupancies.length})
                 </h2>
-                <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                  Read-Only &bull; Pemilik: Divisi Aset
+                <span
+                  className={`rounded border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    allowLocationWrite
+                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                  }`}
+                >
+                  {allowLocationWrite
+                    ? "Akses Edit • Pemilik: Divisi Aset"
+                    : "Read-Only • Pemilik: Divisi Aset"}
                 </span>
               </div>
 
@@ -347,8 +375,16 @@ export function BisnisTenantProfile360({
                 <h2 className="text-[15px] font-bold text-[#0F172A]">
                   Layanan Utilitas Terhubung
                 </h2>
-                <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                  Read-Only &bull; Pemilik: Divisi Utilitas
+                <span
+                  className={`rounded border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    allowUtilityWrite
+                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                  }`}
+                >
+                  {allowUtilityWrite
+                    ? "Akses Edit • Pemilik: Divisi Utilitas"
+                    : "Read-Only • Pemilik: Divisi Utilitas"}
                 </span>
               </div>
 
@@ -455,16 +491,26 @@ export function BisnisTenantProfile360({
               Informasi Legal &amp; Administrasi Kontrak
             </h2>
             <div className="flex items-center gap-2.5">
-              <span className="rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-semibold text-[#1E40AF]">
-                Dikelola Divisi Bisnis
-              </span>
-              <button
-                type="button"
-                onClick={() => onEditTenant(tenant)}
-                className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-1.5 text-[12px] font-semibold transition-colors"
+              <span
+                className={`rounded border px-2.5 py-1 text-[11px] font-semibold ${
+                  allowTenantWrite
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                    : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                }`}
               >
-                Ubah Data Bisnis
-              </button>
+                {allowTenantWrite
+                  ? "Akses Edit • Divisi Bisnis"
+                  : "Read-Only • Pemilik: Divisi Bisnis"}
+              </span>
+              {allowTenantWrite && (
+                <button
+                  type="button"
+                  onClick={() => onEditTenant(tenant)}
+                  className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-3.5 py-1.5 text-[12px] font-semibold transition-colors"
+                >
+                  Ubah Data Bisnis
+                </button>
+              )}
             </div>
           </div>
 
@@ -532,9 +578,16 @@ export function BisnisTenantProfile360({
             <h2 className="text-[15px] font-bold text-[#0F172A]">
               Detail Fisik Aset &amp; Alokasi Kavling
             </h2>
-            <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
-              Read-Only &bull; Pemilik Data: Divisi Aset (Kode Lokal:{" "}
-              {asetCode})
+            <span
+              className={`rounded border px-2.5 py-1 text-[11px] font-semibold ${
+                allowLocationWrite
+                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+              }`}
+            >
+              {allowLocationWrite
+                ? `Akses Edit • Divisi Aset (Kode Lokal: ${asetCode})`
+                : `Read-Only • Pemilik Data: Divisi Aset (Kode Lokal: ${asetCode})`}
             </span>
           </div>
 
@@ -610,6 +663,18 @@ export function BisnisTenantProfile360({
                           .join(", ")}
                       </p>
                     )}
+
+                    {allowLocationWrite && fullLoc && onEditLocation && (
+                      <div className="pt-2 border-t border-[#E2E8F0] flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onEditLocation(fullLoc)}
+                          className="rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-3 py-1 text-[12px] font-semibold text-[#1E40AF]"
+                        >
+                          Edit Kavling {fullLoc.sier_kavling_code}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -643,9 +708,16 @@ export function BisnisTenantProfile360({
             <h2 className="text-[15px] font-bold text-[#0F172A]">
               Daftar Sambungan Infrastruktur &amp; Utilitas
             </h2>
-            <span className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
-              Read-Only &bull; Pemilik Data: Divisi Utilitas (Kode Lokal:{" "}
-              {utilitasCode})
+            <span
+              className={`rounded border px-2.5 py-1 text-[11px] font-semibold ${
+                allowUtilityWrite
+                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+              }`}
+            >
+              {allowUtilityWrite
+                ? `Akses Edit • Divisi Utilitas (Kode Lokal: ${utilitasCode})`
+                : `Read-Only • Pemilik Data: Divisi Utilitas (Kode Lokal: ${utilitasCode})`}
             </span>
           </div>
 
@@ -687,6 +759,15 @@ export function BisnisTenantProfile360({
                   </span>
                 </div>
               </div>
+              {allowUtilityWrite && waterUtility && onEditUtility && (
+                <button
+                  type="button"
+                  onClick={() => onEditUtility(waterUtility)}
+                  className="w-full rounded border border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] py-1.5 text-[11px] font-semibold text-[#1E40AF]"
+                >
+                  Edit Meteran Air
+                </button>
+              )}
             </div>
 
             <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
@@ -726,6 +807,15 @@ export function BisnisTenantProfile360({
                   </span>
                 </div>
               </div>
+              {allowUtilityWrite && electricUtility && onEditUtility && (
+                <button
+                  type="button"
+                  onClick={() => onEditUtility(electricUtility)}
+                  className="w-full rounded border border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] py-1.5 text-[11px] font-semibold text-[#1E40AF]"
+                >
+                  Edit Meteran Listrik
+                </button>
+              )}
             </div>
 
             <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
@@ -765,6 +855,15 @@ export function BisnisTenantProfile360({
                   </span>
                 </div>
               </div>
+              {allowUtilityWrite && ipalUtility && onEditUtility && (
+                <button
+                  type="button"
+                  onClick={() => onEditUtility(ipalUtility)}
+                  className="w-full rounded border border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] py-1.5 text-[11px] font-semibold text-[#1E40AF]"
+                >
+                  Edit Meteran IPAL
+                </button>
+              )}
             </div>
           </div>
         </div>

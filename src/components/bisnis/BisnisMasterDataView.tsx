@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search } from "lucide-react";
+import { Eye, Search } from "lucide-react";
 import { BisnisImportModal } from "@/components/bisnis/BisnisImportModal";
 import { BisnisLocationDetailModal } from "@/components/bisnis/BisnisLocationDetailModal";
 import { BisnisTenantModal } from "@/components/bisnis/BisnisTenantModal";
@@ -10,6 +10,8 @@ import {
   BisnisTenantProfile360,
   type BisnisDetailTab,
 } from "@/components/bisnis/BisnisTenantProfile360";
+import { LocationModal } from "@/components/master-data/LocationModal";
+import { UtilityModal } from "@/components/master-data/UtilityModal";
 import {
   formatOccupancyRoleLabel,
   getActiveLocationOccupancies,
@@ -21,7 +23,13 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
 import { useData } from "@/context/DataContext";
-import type { LocationDTO, TenantDTO } from "@/types/api";
+import {
+  canEditLocation,
+  canEditTenant,
+  canEditUtility,
+  getRoleLabel,
+} from "@/lib/rbac";
+import type { LocationDTO, TenantDTO, UtilityRecordDTO } from "@/types/api";
 import type { MasterDataTab } from "@/types/frontend";
 
 const TAB_BREADCRUMBS: Record<MasterDataTab, string[]> = {
@@ -49,13 +57,23 @@ export function BisnisMasterDataView() {
     auditLogs,
     kamusRules,
     dashboardStats,
+    refreshAll,
     setStagingRows,
     addTenant,
     editTenant,
+    addLocation,
+    editLocation,
+    addUtility,
+    editUtility,
   } = useData();
 
-  const initialTab = parseInitialTab(searchParams.get("tab"));
-  const [activeTab, setActiveTab] = useState<MasterDataTab>(initialTab);
+  const urlTab = parseInitialTab(searchParams.get("tab"));
+  const [tabOverride, setTabOverride] = useState<{
+    forUrlTab: MasterDataTab;
+    tab: MasterDataTab;
+  } | null>(null);
+  const activeTab =
+    tabOverride && tabOverride.forUrlTab === urlTab ? tabOverride.tab : urlTab;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
@@ -70,10 +88,23 @@ export function BisnisMasterDataView() {
     mode: "create" | "edit";
     item?: TenantDTO;
   } | null>(null);
+  const [locationModal, setLocationModal] = useState<{
+    mode: "create" | "edit";
+    item?: LocationDTO;
+  } | null>(null);
+  const [utilityModal, setUtilityModal] = useState<{
+    mode: "create" | "edit";
+    item?: UtilityRecordDTO;
+  } | null>(null);
 
   const [importModalOpen, setImportModalOpen] = useState(false);
 
-  const actorName = user?.full_name.split("(")[0].trim() ?? "PIC Divisi Bisnis";
+  const allowTenantWrite = canEditTenant(user?.role);
+  const allowLocationWrite = canEditLocation(user?.role);
+  const allowUtilityWrite = canEditUtility(user?.role);
+
+  const actorName =
+    user?.full_name.split("(")[0].trim() ?? getRoleLabel(user?.role);
 
   const selectedTenant = useMemo(
     () =>
@@ -178,9 +209,27 @@ export function BisnisMasterDataView() {
   }, [utilities, tenants, search, statusFilter]);
 
   const handleSwitchTab = (tab: MasterDataTab) => {
-    setActiveTab(tab);
+    setTabOverride({ forUrlTab: urlTab, tab });
     setStatusFilter("ALL");
     setSearch("");
+  };
+
+  const canAddCurrentTab =
+    (activeTab === "tenants" && allowTenantWrite) ||
+    (activeTab === "locations" && allowLocationWrite) ||
+    (activeTab === "utilities" && allowUtilityWrite);
+
+  const currentAddLabel =
+    activeTab === "tenants"
+      ? "+ Tambah Tenant Baru"
+      : activeTab === "locations"
+        ? "+ Tambah Kavling Baru"
+        : "+ Tambah Utilitas Baru";
+
+  const handleOpenCreateModal = () => {
+    if (activeTab === "tenants") setTenantModal({ mode: "create" });
+    if (activeTab === "locations") setLocationModal({ mode: "create" });
+    if (activeTab === "utilities") setUtilityModal({ mode: "create" });
   };
 
   return (
@@ -193,8 +242,13 @@ export function BisnisMasterDataView() {
           utilities={utilities}
           auditLogs={auditLogs}
           initialTab={selectedTenantState?.tab ?? "summary"}
+          allowTenantWrite={allowTenantWrite}
+          allowLocationWrite={allowLocationWrite}
+          allowUtilityWrite={allowUtilityWrite}
           onBack={() => setSelectedTenantState(null)}
           onEditTenant={(t) => setTenantModal({ mode: "edit", item: t })}
+          onEditLocation={(l) => setLocationModal({ mode: "edit", item: l })}
+          onEditUtility={(u) => setUtilityModal({ mode: "edit", item: u })}
         />
       ) : (
         <>
@@ -211,7 +265,7 @@ export function BisnisMasterDataView() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {activeTab === "tenants" ? (
+              {canAddCurrentTab ? (
                 <>
                   <button
                     type="button"
@@ -222,17 +276,19 @@ export function BisnisMasterDataView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTenantModal({ mode: "create" })}
+                    onClick={handleOpenCreateModal}
                     className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[13px] font-semibold transition-colors"
                   >
-                    + Tambah Tenant Baru
+                    {currentAddLabel}
                   </button>
                 </>
               ) : (
                 <span className="rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[12px] font-medium text-[#64748B]">
-                  {activeTab === "locations"
-                    ? "Mode Read-Only • Dikelola Divisi Aset"
-                    : "Mode Read-Only • Dikelola Divisi Utilitas"}
+                  {activeTab === "tenants"
+                    ? "Mode Read-Only • Dikelola Divisi Bisnis"
+                    : activeTab === "locations"
+                      ? "Mode Read-Only • Dikelola Divisi Aset"
+                      : "Mode Read-Only • Dikelola Divisi Utilitas"}
                 </span>
               )}
             </div>
@@ -250,8 +306,14 @@ export function BisnisMasterDataView() {
               }`}
             >
               <span>Master Tenant ({tenants.length})</span>
-              <span className="rounded border border-[#BBF7D0] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                Akses Edit
+              <span
+                className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                  allowTenantWrite
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                    : "border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                }`}
+              >
+                {allowTenantWrite ? "Akses Edit" : "Read-Only"}
               </span>
             </button>
 
@@ -265,8 +327,14 @@ export function BisnisMasterDataView() {
               }`}
             >
               <span>Master Lokasi / Kavling ({locations.length})</span>
-              <span className="rounded border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                Read-Only
+              <span
+                className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                  allowLocationWrite
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                    : "border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                }`}
+              >
+                {allowLocationWrite ? "Akses Edit" : "Read-Only"}
               </span>
             </button>
 
@@ -280,8 +348,14 @@ export function BisnisMasterDataView() {
               }`}
             >
               <span>Master Utilitas ({utilities.length})</span>
-              <span className="rounded border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#64748B]">
-                Read-Only
+              <span
+                className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                  allowUtilityWrite
+                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                    : "border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                }`}
+              >
+                {allowUtilityWrite ? "Akses Edit" : "Read-Only"}
               </span>
             </button>
           </div>
@@ -491,28 +565,34 @@ export function BisnisMasterDataView() {
                                   </span>
                                 )}
                               </td>
-                              <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-2 align-middle">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedTenantState({
-                                      id: t.id,
-                                      tab: "summary",
-                                    })
-                                  }
-                                  className="rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-2.5 py-1 text-[12px] font-semibold text-[#0F172A]"
-                                >
-                                  Profil 360&deg;
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setTenantModal({ mode: "edit", item: t })
-                                  }
-                                  className="rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 py-1 text-[12px] font-semibold text-[#1E40AF]"
-                                >
-                                  Edit
-                                </button>
+                              <td className="px-4 py-3.5 text-right whitespace-nowrap align-middle">
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    title="Lihat Profil 360°"
+                                    aria-label={`Lihat Profil 360° ${t.legal_name}`}
+                                    onClick={() =>
+                                      setSelectedTenantState({
+                                        id: t.id,
+                                        tab: "summary",
+                                      })
+                                    }
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] hover:text-[#0F172A] transition-colors"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </button>
+                                  {allowTenantWrite && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setTenantModal({ mode: "edit", item: t })
+                                      }
+                                      className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                    >
+                                      Edit
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -653,13 +733,31 @@ export function BisnisMasterDataView() {
                               </span>
                             </td>
                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setDetailLocation(loc)}
-                                className="rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-2.5 py-1 text-[12px] font-semibold text-[#0F172A]"
-                              >
-                                Detail Kavling
-                              </button>
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  title="Lihat Detail Kavling"
+                                  aria-label={`Lihat Detail Kavling ${loc.sier_kavling_code}`}
+                                  onClick={() => setDetailLocation(loc)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] hover:text-[#0F172A] transition-colors"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                                {allowLocationWrite && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLocationModal({
+                                        mode: "edit",
+                                        item: loc,
+                                      })
+                                    }
+                                    className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -741,18 +839,33 @@ export function BisnisMasterDataView() {
                               {ut.billing_period}
                             </td>
                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedTenantState({
-                                    id: ut.tenant_id,
-                                    tab: "utilities",
-                                  })
-                                }
-                                className="rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-2.5 py-1 text-[12px] font-semibold text-[#0F172A]"
-                              >
-                                Lihat Tenant
-                              </button>
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  title="Lihat Profil 360°"
+                                  aria-label={`Lihat Profil 360° ${ut.tenant?.legal_name ?? ut.meter_number}`}
+                                  onClick={() =>
+                                    setSelectedTenantState({
+                                      id: ut.tenant_id,
+                                      tab: "utilities",
+                                    })
+                                  }
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] hover:text-[#0F172A] transition-colors"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                                {allowUtilityWrite && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setUtilityModal({ mode: "edit", item: ut })
+                                    }
+                                    className="inline-flex h-7 items-center rounded border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] px-2.5 text-[12px] font-semibold text-[#1E40AF]"
+                                  >
+                                    Edit
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );
@@ -769,9 +882,13 @@ export function BisnisMasterDataView() {
       {detailLocation && (
         <BisnisLocationDetailModal
           location={detailLocation}
+          allowLocationWrite={allowLocationWrite}
           onClose={() => setDetailLocation(null)}
           onSelectTenantProfile={(tenantId) =>
             setSelectedTenantState({ id: tenantId, tab: "asset" })
+          }
+          onEditLocation={(loc) =>
+            setLocationModal({ mode: "edit", item: loc })
           }
         />
       )}
@@ -789,9 +906,35 @@ export function BisnisMasterDataView() {
         />
       )}
 
+      {locationModal && (
+        <LocationModal
+          mode={locationModal.mode}
+          item={locationModal.item}
+          tenants={tenants}
+          onClose={() => setLocationModal(null)}
+          onCreate={addLocation}
+          onUpdate={editLocation}
+        />
+      )}
+
+      {utilityModal && (
+        <UtilityModal
+          mode={utilityModal.mode}
+          item={utilityModal.item}
+          tenants={tenants}
+          locations={locations}
+          utilitiesCount={utilities.length}
+          onRefreshAll={refreshAll}
+          onClose={() => setUtilityModal(null)}
+          onCreate={addUtility}
+          onUpdate={editUtility}
+        />
+      )}
+
       {importModalOpen && (
         <BisnisImportModal
           actorName={actorName}
+          role={user?.role}
           tenants={tenants}
           kamusRules={kamusRules}
           onClose={() => setImportModalOpen(false)}

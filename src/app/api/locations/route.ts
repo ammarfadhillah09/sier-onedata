@@ -151,7 +151,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuth(req, ["ASET", "IT_ADMIN"]);
+  const auth = await requireAuth(req, ["ASET"]);
   if (auth.errorResponse) return auth.errorResponse;
 
   let body: CreateLocationRequest;
