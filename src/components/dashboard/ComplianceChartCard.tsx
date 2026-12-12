@@ -59,7 +59,7 @@ interface ComplianceChartCardProps {
 
 export function ComplianceChartCard({
   divisionCompliance,
-  className = "xl:col-span-7",
+  className = "lg:col-span-7",
 }: ComplianceChartCardProps) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -69,10 +69,10 @@ export function ComplianceChartCard({
 
   return (
     <div
-      className={`${className} bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between`}
+      className={`${className} min-w-0 bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between`}
     >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 min-w-0">
+        <div className="min-w-0">
           <h2 className="text-[15px] font-bold text-[#0F172A]">
             Skor Kepatuhan Standar Data per Divisi
           </h2>
@@ -81,12 +81,12 @@ export function ComplianceChartCard({
             baku terhadap ambang target 80%
           </p>
         </div>
-        <span className="inline-flex items-center rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C] self-start shrink-0">
+        <span className="inline-flex items-center rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C] self-start shrink-0 whitespace-nowrap">
           Ambang Target: 80%
         </span>
       </div>
 
-      <div className="h-72 w-full">
+      <div className="h-72 w-full min-w-0">
         {mounted ? (
           <ResponsiveContainer width="100%" height="100%">
             <BarChart

@@ -2,6 +2,10 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
+import {
+  DashboardKpiCard,
+  DashboardKpiGrid,
+} from "@/components/dashboard/DashboardKpiCard";
 import { isPicContinuityAuditLog } from "@/lib/audit-format";
 import { getRoleLabel } from "@/lib/rbac";
 import { useData } from "@/context/DataContext";
@@ -75,25 +79,27 @@ export function ItDashboardView() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0F172A] leading-snug">
             Ringkasan Tata Kelola Teknis &amp; Integrasi SIER-OneData
           </h1>
-          <p className="mt-1 text-[13px] text-[#64748B]">
+          <p className="mt-1 text-[13px] text-[#64748B] leading-relaxed">
             Pemantauan REST API Gateway (SIER-09), standar Kamus Data aktif,
             akun PIC terdaftar (RBAC), dan integritas Audit Log.
           </p>
         </div>
 
-        <Link
-          href="/tata-kelola"
-          className="self-start sm:self-auto rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2.5 text-[13px] font-semibold transition-colors shrink-0"
-        >
-          Kamus Data &amp; API &rarr;
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/tata-kelola"
+            className="whitespace-nowrap rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2.5 text-[13px] font-semibold transition-colors"
+          >
+            Kamus Data &amp; API &rarr;
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -102,104 +108,71 @@ export function ItDashboardView() {
         </div>
       )}
 
-      {/* 4 KPI Summary Cards (100% Real-Time PostgreSQL, Zero Decorative Icons) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Status REST API Gateway (SIER-09)
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-              Online &bull; v1
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              4 Endpoint Aktif
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
-              {loading
-                ? "..."
-                : `${tenants.length} Tenant • ${locations.length} Kavling • ${utilities.length} Utilitas`}
-            </p>
-          </div>
-        </div>
+      {/* 4 KPI Summary Cards (CSS Subgrid Aligned) */}
+      <DashboardKpiGrid>
+        <DashboardKpiCard
+          title="Status REST API Gateway (SIER-09)"
+          badge={<>Online &bull; v1</>}
+          badgeTone="emerald"
+          value="4 Endpoint Aktif"
+          footer={
+            loading
+              ? "..."
+              : `${tenants.length} Tenant • ${locations.length} Kavling • ${utilities.length} Utilitas`
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Aturan Kamus Data Aktif
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
-              Engine Aktif
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {ruleStats.activeCount} / {kamusRules.length} Aturan
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
-              {ruleStats.lockedCount} Aturan Terkunci (Isolasi Keuangan &amp; SDM)
-            </p>
-          </div>
-        </div>
+        <DashboardKpiCard
+          title="Aturan Kamus Data Aktif"
+          badge="Engine Aktif"
+          badgeTone="blue"
+          value={`${ruleStats.activeCount} / ${kamusRules.length} Aturan`}
+          footer={
+            <>
+              {ruleStats.lockedCount} Aturan Terkunci (Isolasi Keuangan &amp;
+              SDM)
+            </>
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Akun PIC Terdaftar (RBAC)
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D] tabular-nums">
-              {loading ? "..." : `${userStats.activeUsers} Aktif`}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${users.length} Akun PIC`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+        <DashboardKpiCard
+          title="Akun PIC Terdaftar (RBAC)"
+          badge={loading ? "..." : `${userStats.activeUsers} Aktif`}
+          badgeTone="emerald"
+          value={loading ? "..." : `${users.length} Akun PIC`}
+          footer={
+            <>
               {userStats.inactiveUsers} Non-Aktif &bull; 5 Peran RBAC
               terkonfigurasi
-            </p>
-          </div>
-        </div>
+            </>
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Integritas Audit Log Append-Only
-            </p>
-            <span
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                auditStats.allHmacValid
-                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                  : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-              }`}
-            >
-              {auditStats.allHmacValid ? "HMAC Valid" : "Anomali Hash"}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading
-                ? "..."
-                : auditStats.allHmacValid
-                  ? "100% Utuh"
-                  : `${auditStats.validHmacCount} / ${auditLogs.length}`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+        <DashboardKpiCard
+          title="Integritas Audit Log Append-Only"
+          badge={auditStats.allHmacValid ? "HMAC Valid" : "Anomali Hash"}
+          badgeTone={auditStats.allHmacValid ? "emerald" : "red"}
+          value={
+            loading
+              ? "..."
+              : auditStats.allHmacValid
+                ? "100% Utuh"
+                : `${auditStats.validHmacCount} / ${auditLogs.length}`
+          }
+          footer={
+            <>
               {auditLogs.length} Transaksi &bull; {auditStats.picContinuityCount}{" "}
               Serah Terima PIC
-            </p>
-          </div>
-        </div>
-      </div>
+            </>
+          }
+        />
+      </DashboardKpiGrid>
 
       {/* Lower Two-Column Workspace */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <section className="xl:col-span-7 bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-start justify-between gap-3">
-            <div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <section className="lg:col-span-7 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-[15px] font-bold text-[#0F172A]">
                 Endpoint REST API Gateway (SIER-09)
               </h2>
@@ -209,7 +182,7 @@ export function ItDashboardView() {
             </div>
             <Link
               href="/tata-kelola"
-              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0"
+              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0 whitespace-nowrap"
             >
               Uji &amp; Kelola di Kamus Data &amp; API &rarr;
             </Link>
@@ -219,22 +192,22 @@ export function ItDashboardView() {
             {gatewayEndpoints.map((ep) => (
               <div
                 key={ep.path}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-3 min-w-0"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1E40AF]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="shrink-0 whitespace-nowrap rounded border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1E40AF]">
                       {ep.method}
                     </span>
-                    <code className="font-mono text-[12px] font-semibold text-[#0F172A]">
+                    <code className="min-w-0 break-all sm:break-normal font-mono text-[12px] font-semibold text-[#0F172A]">
                       {ep.path}
                     </code>
                   </div>
-                  <p className="mt-1 text-[12px] text-[#64748B]">
+                  <p className="mt-1 text-[12px] text-[#64748B] leading-relaxed">
                     {ep.description}
                   </p>
                 </div>
-                <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D] tabular-nums">
+                <span className="self-start sm:self-center shrink-0 whitespace-nowrap rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D] tabular-nums">
                   {ep.recordCount}
                 </span>
               </div>
@@ -242,9 +215,9 @@ export function ItDashboardView() {
           </div>
         </section>
 
-        <section className="xl:col-span-5 bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-start justify-between gap-3">
-            <div>
+        <section className="lg:col-span-5 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-[15px] font-bold text-[#0F172A]">
                 Akun PIC Terdaftar &amp; Matriks RBAC
               </h2>
@@ -256,7 +229,7 @@ export function ItDashboardView() {
             </div>
             <Link
               href="/tata-kelola"
-              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0"
+              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0 whitespace-nowrap"
             >
               Kelola Akun &rarr;
             </Link>
@@ -264,7 +237,7 @@ export function ItDashboardView() {
 
           <div className="p-4 space-y-2.5">
             {users.length === 0 ? (
-              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-6 text-center text-[13px] text-[#64748B]">
+              <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-6 text-center text-[13px] text-[#64748B]">
                 {loading
                   ? "Memuat daftar akun PIC dari database..."
                   : "Belum ada akun PIC terdaftar."}
@@ -273,9 +246,9 @@ export function ItDashboardView() {
               users.slice(0, 6).map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-2.5 min-w-0"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-semibold text-[#0F172A]">
                       {u.full_name.split("(")[0].trim()}
                     </p>
@@ -284,10 +257,10 @@ export function ItDashboardView() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       u.is_active
                         ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                        : "border-[#E2E8F0] bg-white text-[#64748B]"
+                        : "border-slate-200 bg-white text-[#64748B]"
                     }`}
                   >
                     {u.is_active ? "Aktif" : "Non-Aktif"}

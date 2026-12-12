@@ -42,6 +42,216 @@ function getGatePayloadString(
   return fallback;
 }
 
+function parseGatePayloadRecord(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        return {};
+      }
+    }
+  }
+  return {};
+}
+
+function formatUtilityServiceName(rawType: string): {
+  label: string;
+  unit: string;
+} {
+  const upper = rawType.toUpperCase();
+  if (upper === "WATER") return { label: "Air Industri", unit: "m³" };
+  if (upper === "ELECTRICITY") return { label: "Listrik", unit: "kWh" };
+  if (upper === "IPAL") return { label: "Limbah IPAL", unit: "m³" };
+  return { label: rawType || "Utilitas", unit: "" };
+}
+
+function formatHistoryGateType(vg: ValidationGateDTO): {
+  label: string;
+  badgeClass: string;
+} {
+  const payload = parseGatePayloadRecord(vg.payload_json);
+
+  switch (vg.conflict_type) {
+    case "MULTI_TENANT_KAVLING":
+      return {
+        label: "Multi-Tenant Kavling",
+        badgeClass: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]",
+      };
+    case "DOUBLE_KAVLING":
+      return {
+        label: "Konflik Kavling Ganda",
+        badgeClass: "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
+      };
+    case "DUPLICATE_ENTRY":
+      return {
+        label: "Entri Hunian Ganda",
+        badgeClass: "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
+      };
+    case "DUPLICATE_TENANT":
+      return {
+        label: "Normalisasi Nama Tenant",
+        badgeClass: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
+      };
+    case "FORMAT_MISMATCH":
+      return {
+        label: "Standarisasi Format Data",
+        badgeClass: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
+      };
+    case "NONE":
+    default: {
+      if (
+        payload.meter_number ||
+        payload.utility_type ||
+        vg.source_division === "UTILITAS"
+      ) {
+        return {
+          label: "Verifikasi Utilitas",
+          badgeClass: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1E40AF]",
+        };
+      }
+      if (
+        payload.sier_kavling_code ||
+        payload.kode_kavling ||
+        vg.source_division === "ASET"
+      ) {
+        return {
+          label: "Verifikasi Kavling Aset",
+          badgeClass: "border-[#E0E7FF] bg-[#EEF2FF] text-[#3730A3]",
+        };
+      }
+      return {
+        label: "Verifikasi Master Tenant",
+        badgeClass: "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]",
+      };
+    }
+  }
+}
+
+function formatHistoryPayloadSummary(vg: ValidationGateDTO): string {
+  const rawDetail =
+    typeof vg.conflict_detail === "string" ? vg.conflict_detail.trim() : "";
+  const isRawJsonDetail =
+    (rawDetail.startsWith("{") && rawDetail.endsWith("}")) ||
+    (rawDetail.startsWith("[") && rawDetail.endsWith("]"));
+
+  if (rawDetail.length > 0 && !isRawJsonDetail) {
+    return rawDetail;
+  }
+
+  let payload = parseGatePayloadRecord(vg.payload_json);
+  if (Object.keys(payload).length === 0 && isRawJsonDetail) {
+    payload = parseGatePayloadRecord(rawDetail);
+  }
+
+  const tenantCode = getGatePayloadString(payload, [
+    "proposed_tenant_code",
+    "sier_tenant_code",
+  ]);
+  const tenantName = getGatePayloadString(payload, [
+    "proposed_tenant_name",
+    "legal_name",
+    "nama_tenant",
+  ]);
+  const tenantDisplay =
+    tenantName && tenantCode
+      ? `${tenantName} (${tenantCode})`
+      : tenantName || tenantCode;
+
+  const existingTenant = getGatePayloadString(payload, [
+    "existing_tenant_name",
+    "existing_tenant_code",
+  ]);
+  const kavlingCode = getGatePayloadString(payload, [
+    "sier_kavling_code",
+    "kode_kavling",
+  ]);
+  const localCode = getGatePayloadString(payload, ["local_code", "kode_lokal"]);
+  const contractNumber = getGatePayloadString(payload, [
+    "contract_number",
+    "contractNumber",
+  ]);
+  const meterNumber = getGatePayloadString(payload, ["meter_number"]);
+  const utilityType = getGatePayloadString(payload, ["utility_type"]);
+  const billingPeriod = getGatePayloadString(payload, ["billing_period"]);
+  const rawUsage = payload.monthly_usage;
+  const usageNumber =
+    typeof rawUsage === "number"
+      ? rawUsage
+      : typeof rawUsage === "string" && rawUsage.trim() !== ""
+        ? Number(rawUsage)
+        : Number.NaN;
+
+  if (existingTenant && (tenantDisplay || kavlingCode)) {
+    return `Pengajuan sewa bersama di Kavling ${kavlingCode || "-"}: ${
+      tenantDisplay || "Tenant Pengaju"
+    } bersama ${existingTenant}${
+      contractNumber ? ` (Kontrak ${contractNumber})` : ""
+    }.`;
+  }
+
+  if (meterNumber || utilityType) {
+    const svc = formatUtilityServiceName(utilityType);
+    const usageText = Number.isFinite(usageNumber)
+      ? `, pemakaian ${usageNumber.toLocaleString("id-ID")}${
+          svc.unit ? ` ${svc.unit}` : ""
+        }`
+      : "";
+    return `Verifikasi layanan ${svc.label}${
+      meterNumber ? ` nomor meter ${meterNumber}` : ""
+    }${kavlingCode ? ` pada Kavling ${kavlingCode}` : ""}${
+      tenantDisplay ? ` untuk ${tenantDisplay}` : ""
+    }${usageText}${billingPeriod ? ` (periode ${billingPeriod})` : ""}.`;
+  }
+
+  if (Array.isArray(payload.peers) && payload.peers.length > 0) {
+    const peerParts = (payload.peers as PeerRecord[])
+      .map((p) =>
+        p.divisi && p.kodeKavling ? `${p.divisi}: ${p.kodeKavling}` : null
+      )
+      .filter(Boolean)
+      .join(" vs ");
+    if (peerParts) {
+      return `Rekonsiliasi alokasi kavling ${
+        tenantDisplay || "entitas"
+      } (${peerParts}).`;
+    }
+  }
+
+  const parts: string[] = [];
+  if (tenantDisplay) parts.push(`Entitas: ${tenantDisplay}`);
+  if (kavlingCode) parts.push(`Kavling: ${kavlingCode}`);
+  if (localCode) parts.push(`Kode Lokal: ${localCode}`);
+  if (contractNumber) parts.push(`Kontrak: ${contractNumber}`);
+
+  if (parts.length > 0) {
+    return parts.join(" • ");
+  }
+
+  const fallbackEntries = Object.entries(payload)
+    .filter(
+      ([, val]) =>
+        val !== null &&
+        val !== undefined &&
+        (typeof val === "string" ||
+          typeof val === "number" ||
+          typeof val === "boolean")
+    )
+    .slice(0, 4)
+    .map(([key, val]) => `${key.replace(/_/g, " ")}: ${String(val)}`);
+
+  return fallbackEntries.length > 0
+    ? fallbackEntries.join(" • ")
+    : "Data pengajuan telah diverifikasi sesuai standar Kamus Data.";
+}
+
 export function BisnisValidationGateView() {
   const { user } = useAuth();
   const {
@@ -1123,36 +1333,52 @@ export function BisnisValidationGateView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {reviewedGates.map((vg) => (
-                  <tr key={vg.id} className="hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3 font-mono font-semibold text-[#1E40AF]">
-                      {vg.id}
-                    </td>
-                    <td className="px-4 py-3 text-[#0F172A]">
-                      {getRoleLabel(vg.source_division)}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[#334155]">
-                      {vg.conflict_type}
-                    </td>
-                    <td className="px-4 py-3 text-[#334155] max-w-md truncate">
-                      {vg.conflict_detail ?? JSON.stringify(vg.payload_json)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                          vg.status === "APPROVED" || vg.status === "RESOLVED"
-                            ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                            : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-                        }`}
+                {reviewedGates.map((vg) => {
+                  const typeMeta = formatHistoryGateType(vg);
+                  const summaryText = formatHistoryPayloadSummary(vg);
+                  const reviewerDisplay = vg.reviewer
+                    ? vg.reviewer.full_name.split("(")[0].trim() ||
+                      vg.reviewer.email
+                    : "-";
+
+                  return (
+                    <tr key={vg.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#1E40AF] whitespace-nowrap align-top">
+                        {vg.id}
+                      </td>
+                      <td className="px-4 py-3 text-[#0F172A] whitespace-nowrap align-top">
+                        {getRoleLabel(vg.source_division)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap align-top">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${typeMeta.badgeClass}`}
+                        >
+                          {typeMeta.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-[#334155] max-w-md whitespace-normal break-words leading-relaxed align-top">
+                        {summaryText}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap align-top">
+                        <span
+                          className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            vg.status === "APPROVED" || vg.status === "RESOLVED"
+                              ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
+                              : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+                          }`}
+                        >
+                          {vg.status}
+                        </span>
+                      </td>
+                      <td
+                        className="px-4 py-3 text-[#64748B] whitespace-nowrap align-top"
+                        title={vg.reviewer?.email}
                       >
-                        {vg.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-[#64748B]">
-                      {vg.reviewer?.email ?? "-"}
-                    </td>
-                  </tr>
-                ))}
+                        {reviewerDisplay}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

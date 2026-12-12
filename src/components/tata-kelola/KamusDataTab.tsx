@@ -712,7 +712,7 @@ function GatewayPreviewPanel({
       </pre>
       <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-500">
         <IconShield className="mt-px h-3.5 w-3.5 text-slate-400" />
-        Contoh payload sesuai amplop ApiResponse. Kolom Keuangan &amp; SDM tidak pernah diekspos.
+        Contoh payload sesuai struktur respons live REST API Gateway (Many-to-Many). Kolom Keuangan &amp; SDM tidak pernah diekspos.
       </p>
 
       {onOpenGatewayTab ? (

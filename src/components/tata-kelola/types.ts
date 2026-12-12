@@ -716,7 +716,7 @@ export const GATEWAY_ENDPOINTS: Record<GatewayEndpointId, GatewayEndpointDef> = 
     id: 'tenants',
     method: 'GET',
     templatePath: API_ENDPOINTS.v1Tenants,
-    description: 'Daftar seluruh entitas induk terstandar (SIER-TNT-001 s.d. 006).',
+    description: 'Daftar seluruh entitas induk terstandar aktif.',
     paramLabel: null,
     previewParam: null,
     defaultParam: null,
@@ -728,9 +728,9 @@ export const GATEWAY_ENDPOINTS: Record<GatewayEndpointId, GatewayEndpointDef> = 
     templatePath: `${API_ENDPOINTS.v1Locations}/{kode_kavling}`,
     description: 'Tarik profil tenant & mapping kode lokal berdasarkan kode kavling baku.',
     paramLabel: 'Kode kavling',
-    previewParam: 'K-01',
-    defaultParam: 'K-01',
-    buildPath: (param) => API_ENDPOINTS.v1LocationByCode(param.trim() || 'K-01'),
+    previewParam: 'K-02',
+    defaultParam: 'K-02',
+    buildPath: (param) => API_ENDPOINTS.v1LocationByCode(param.trim() || 'K-02'),
   },
   mapping: {
     id: 'mapping',
@@ -771,68 +771,298 @@ export const GATEWAY_ORDER_TAB_TESTER: readonly GatewayEndpointId[] = [
   'utilities',
 ];
 
-export interface SampleTenant {
-  id_tenant: string;
-  nama_tenant: string;
-  status_tenant: 'Aktif' | 'Perlu Verifikasi';
-  kode_kavling: string;
-  mapping_kode_lokal: { bisnis: string; aset: string; utilitas: string };
-  utilitas: {
-    air_industri_m3_hari: number | null;
-    listrik_kva: number | null;
-    ipal: boolean;
-  };
+export interface SampleLocationRef {
+  id: string;
+  kavlingCode: string;
+  zone: string;
+  areaSqm: number;
+  occupancyStatus: 'OCCUPIED' | 'VACANT' | 'RESERVED';
 }
 
-/** Data contoh konsisten dengan mockup (tanpa kolom Keuangan & SDM). */
+export interface SampleOccupancyItem {
+  id: string;
+  locationId: string;
+  tenantId: string;
+  contractNumber: string;
+  occupancyRole: 'PRIMARY' | 'CO_TENANT' | 'EXPANSION';
+  status: 'ACTIVE' | 'ENDED';
+}
+
+export interface SampleUtilityItem {
+  tenantId: string;
+  locationId: string;
+  utilityType: 'WATER' | 'ELECTRICITY' | 'IPAL';
+  meterNumber: string;
+  monthlyUsage: number;
+  billingPeriod: string;
+}
+
+export interface SampleTenant {
+  id: string;
+  id_tenant: string;
+  nama_tenant: string;
+  nib_npwp: string;
+  sektor_industri: string;
+  status_tenant: 'Aktif' | 'Non-Aktif';
+  mapping_kode_lokal: { bisnis: string; aset: string; utilitas: string };
+  alias_lokal: { bisnis: string; aset: string; utilitas: string };
+}
+
+const SAMPLE_UPDATED_AT = '2026-11-20T09:15:00.000Z';
+
+export const SAMPLE_LOCATIONS: readonly SampleLocationRef[] = [
+  { id: 'loc-sier-k01', kavlingCode: 'K-01', zone: 'Rungkut Blok A', areaSqm: 4500, occupancyStatus: 'OCCUPIED' },
+  { id: 'loc-sier-k02', kavlingCode: 'K-02', zone: 'Rungkut Blok A', areaSqm: 6400, occupancyStatus: 'OCCUPIED' },
+  { id: 'loc-sier-k03', kavlingCode: 'K-03', zone: 'Rungkut Blok B', areaSqm: 3600, occupancyStatus: 'OCCUPIED' },
+  { id: 'loc-sier-k04', kavlingCode: 'K-04', zone: 'Berbek Blok C', areaSqm: 5800, occupancyStatus: 'OCCUPIED' },
+  { id: 'loc-sier-k05', kavlingCode: 'K-05', zone: 'Berbek Blok C', areaSqm: 5200, occupancyStatus: 'OCCUPIED' },
+  { id: 'loc-sier-k06', kavlingCode: 'K-06', zone: 'Rungkut Blok B', areaSqm: 4000, occupancyStatus: 'VACANT' },
+  { id: 'loc-sier-k07', kavlingCode: 'K-07', zone: 'Berbek Blok C', areaSqm: 4800, occupancyStatus: 'VACANT' },
+  { id: 'loc-sier-k08', kavlingCode: 'K-08', zone: 'PIER Blok D', areaSqm: 6000, occupancyStatus: 'VACANT' },
+  { id: 'loc-sier-k09', kavlingCode: 'K-09', zone: 'PIER Blok D', areaSqm: 7500, occupancyStatus: 'VACANT' },
+];
+
+/** Data contoh offline sinkron dengan kontrak Many-to-Many live REST API Gateway (tanpa kolom Keuangan & SDM). */
 export const SAMPLE_TENANTS: readonly SampleTenant[] = [
   {
+    id: 'tnt-sier-001',
     id_tenant: 'SIER-TNT-001',
-    nama_tenant: 'PT Contoh A',
+    nama_tenant: 'PT Nusantara Pangan Sejahtera',
+    nib_npwp: '01.234.567.8-609.000',
+    sektor_industri: 'Makanan & Minuman',
     status_tenant: 'Aktif',
-    kode_kavling: 'K-01',
     mapping_kode_lokal: { bisnis: 'T-01', aset: 'AST-01', utilitas: 'UT-01' },
-    utilitas: { air_industri_m3_hari: 150, listrik_kva: 555, ipal: true },
+    alias_lokal: {
+      bisnis: 'PT Nusantara Pangan Sejahtera',
+      aset: 'NUSANTARA PANGAN SEJAHTERA PT',
+      utilitas: 'Nusantara Pangan Rungkut',
+    },
   },
   {
+    id: 'tnt-sier-002',
     id_tenant: 'SIER-TNT-002',
-    nama_tenant: 'PT Contoh B',
+    nama_tenant: 'PT Dingin Logistik Nusantara',
+    nib_npwp: '02.345.678.9-614.000',
+    sektor_industri: 'Logistik Rantai Dingin',
     status_tenant: 'Aktif',
-    kode_kavling: 'K-03',
     mapping_kode_lokal: { bisnis: 'T-02', aset: 'AST-02', utilitas: 'UT-02' },
-    utilitas: { air_industri_m3_hari: 120, listrik_kva: 400, ipal: false },
+    alias_lokal: {
+      bisnis: 'PT Dingin Logistik Nusantara',
+      aset: 'DINGIN LOGISTIK NUSANTARA',
+      utilitas: 'Dingin Logistik Cold Storage',
+    },
   },
   {
+    id: 'tnt-sier-003',
     id_tenant: 'SIER-TNT-003',
-    nama_tenant: 'PT Contoh C',
+    nama_tenant: 'PT Karya Logam Presisi',
+    nib_npwp: '03.456.789.0-609.000',
+    sektor_industri: 'Manufaktur Logam',
     status_tenant: 'Aktif',
-    kode_kavling: 'K-05',
     mapping_kode_lokal: { bisnis: 'T-03', aset: 'AST-03', utilitas: 'UT-03' },
-    utilitas: { air_industri_m3_hari: null, listrik_kva: 865, ipal: true },
+    alias_lokal: {
+      bisnis: 'PT Karya Logam Presisi',
+      aset: 'KARYA LOGAM PRESISI PT',
+      utilitas: 'Karya Logam Berbek',
+    },
   },
   {
+    id: 'tnt-sier-004',
     id_tenant: 'SIER-TNT-004',
-    nama_tenant: 'PT Contoh D',
-    status_tenant: 'Perlu Verifikasi',
-    kode_kavling: 'K-08',
-    mapping_kode_lokal: { bisnis: 'T-04', aset: 'AST-04', utilitas: 'UT-04' },
-    utilitas: { air_industri_m3_hari: 200, listrik_kva: 690, ipal: false },
-  },
-  {
-    id_tenant: 'SIER-TNT-005',
-    nama_tenant: 'PT Contoh E',
-    status_tenant: 'Perlu Verifikasi',
-    kode_kavling: 'K-11',
-    mapping_kode_lokal: { bisnis: 'T-05', aset: 'AST-05', utilitas: 'UT-05' },
-    utilitas: { air_industri_m3_hari: 300, listrik_kva: 1110, ipal: true },
-  },
-  {
-    id_tenant: 'SIER-TNT-006',
-    nama_tenant: 'PT Contoh F',
+    nama_tenant: 'PT Surya Kemasan Plastindo',
+    nib_npwp: '04.567.890.1-609.000',
+    sektor_industri: 'Kemasan Plastik Industri',
     status_tenant: 'Aktif',
-    kode_kavling: 'K-10',
+    mapping_kode_lokal: { bisnis: 'T-04', aset: 'AST-04', utilitas: 'UT-04' },
+    alias_lokal: {
+      bisnis: 'PT Surya Kemasan Plastindo',
+      aset: 'SURYA KEMASAN PLASTINDO',
+      utilitas: 'Surya Kemasan Blok A',
+    },
+  },
+  {
+    id: 'tnt-sier-005',
+    id_tenant: 'SIER-TNT-005',
+    nama_tenant: 'PT Farma Medika Jatim',
+    nib_npwp: '05.678.901.2-618.000',
+    sektor_industri: 'Farmasi & Alat Kesehatan',
+    status_tenant: 'Aktif',
+    mapping_kode_lokal: { bisnis: 'T-05', aset: 'AST-05', utilitas: 'UT-05' },
+    alias_lokal: {
+      bisnis: 'PT Farma Medika Jatim',
+      aset: 'FARMA MEDIKA JATIM PT',
+      utilitas: 'Farma Medika Industri',
+    },
+  },
+  {
+    id: 'tnt-sier-006',
+    id_tenant: 'SIER-TNT-006',
+    nama_tenant: 'PT Prima Komponen Otomotif',
+    nib_npwp: '06.789.012.3-624.000',
+    sektor_industri: 'Komponen Otomotif',
+    status_tenant: 'Aktif',
     mapping_kode_lokal: { bisnis: 'T-06', aset: 'AST-06', utilitas: 'UT-06' },
-    utilitas: { air_industri_m3_hari: null, listrik_kva: 345, ipal: false },
+    alias_lokal: {
+      bisnis: 'PT Prima Komponen Otomotif',
+      aset: 'PRIMA KOMPONEN OTOMOTIF',
+      utilitas: 'Prima Komponen Rungkut',
+    },
+  },
+  {
+    id: 'tnt-sier-007',
+    id_tenant: 'SIER-TNT-007',
+    nama_tenant: 'PT Petrokimia Agrindo Raya',
+    nib_npwp: '07.890.123.4-618.000',
+    sektor_industri: 'Kimia & Agroindustri',
+    status_tenant: 'Aktif',
+    mapping_kode_lokal: { bisnis: 'T-07', aset: 'AST-07', utilitas: 'UT-07' },
+    alias_lokal: {
+      bisnis: 'PT Petrokimia Agrindo Raya',
+      aset: 'PETROKIMIA AGRINDO RAYA',
+      utilitas: 'Petrokimia Agrindo',
+    },
+  },
+];
+
+const SAMPLE_OCCUPANCIES: readonly SampleOccupancyItem[] = [
+  {
+    id: 'occ-k01-primary',
+    locationId: 'loc-sier-k01',
+    tenantId: 'tnt-sier-004',
+    contractNumber: 'KTR-2024-001',
+    occupancyRole: 'PRIMARY',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'occ-k02-primary',
+    locationId: 'loc-sier-k02',
+    tenantId: 'tnt-sier-001',
+    contractNumber: 'KTR-2024-010',
+    occupancyRole: 'PRIMARY',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'occ-k02-cotenant',
+    locationId: 'loc-sier-k02',
+    tenantId: 'tnt-sier-002',
+    contractNumber: 'KTR-2025-044',
+    occupancyRole: 'CO_TENANT',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'occ-k03-primary',
+    locationId: 'loc-sier-k03',
+    tenantId: 'tnt-sier-006',
+    contractNumber: 'KTR-2024-015',
+    occupancyRole: 'PRIMARY',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'occ-k04-primary',
+    locationId: 'loc-sier-k04',
+    tenantId: 'tnt-sier-003',
+    contractNumber: 'KTR-2023-008',
+    occupancyRole: 'PRIMARY',
+    status: 'ACTIVE',
+  },
+  {
+    id: 'occ-k05-expansion',
+    locationId: 'loc-sier-k05',
+    tenantId: 'tnt-sier-003',
+    contractNumber: 'KTR-2026-019',
+    occupancyRole: 'EXPANSION',
+    status: 'ACTIVE',
+  },
+];
+
+const SAMPLE_UTILITIES: readonly SampleUtilityItem[] = [
+  {
+    tenantId: 'tnt-sier-004',
+    locationId: 'loc-sier-k01',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K01-01',
+    monthlyUsage: 36500,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-004',
+    locationId: 'loc-sier-k01',
+    utilityType: 'IPAL',
+    meterNumber: 'MTR-IPL-K01-01',
+    monthlyUsage: 940.2,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-001',
+    locationId: 'loc-sier-k02',
+    utilityType: 'WATER',
+    meterNumber: 'MTR-WTR-K02-01',
+    monthlyUsage: 1850.5,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-001',
+    locationId: 'loc-sier-k02',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K02-01',
+    monthlyUsage: 48200,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-001',
+    locationId: 'loc-sier-k02',
+    utilityType: 'IPAL',
+    meterNumber: 'MTR-IPL-K02-01',
+    monthlyUsage: 1120.4,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-002',
+    locationId: 'loc-sier-k02',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K02-02',
+    monthlyUsage: 62400,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-006',
+    locationId: 'loc-sier-k03',
+    utilityType: 'WATER',
+    meterNumber: 'MTR-WTR-K03-01',
+    monthlyUsage: 890,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-006',
+    locationId: 'loc-sier-k03',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K03-01',
+    monthlyUsage: 41800,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-003',
+    locationId: 'loc-sier-k04',
+    utilityType: 'WATER',
+    meterNumber: 'MTR-WTR-K04-01',
+    monthlyUsage: 1260,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-003',
+    locationId: 'loc-sier-k04',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K04-01',
+    monthlyUsage: 54300,
+    billingPeriod: '2026-11',
+  },
+  {
+    tenantId: 'tnt-sier-003',
+    locationId: 'loc-sier-k05',
+    utilityType: 'ELECTRICITY',
+    meterNumber: 'MTR-ELC-K05-01',
+    monthlyUsage: 24600,
+    billingPeriod: '2026-11',
   },
 ];
 
@@ -841,35 +1071,63 @@ export const KAVLING_PATTERN = /^K-(0[1-9]|1[0-2])$/;
 
 export interface SampleResponse {
   status: number;
-  body: ApiResponse<unknown>;
-}
-
-function sampleError(status: number, code: string, message: string): SampleResponse {
-  return { status, body: { success: false, data: null, error: { code, message } } };
-}
-
-function sampleOk(data: unknown, meta?: ApiMeta): SampleResponse {
-  return meta
-    ? { status: 200, body: { success: true, data, meta, error: null } }
-    : { status: 200, body: { success: true, data, error: null } };
+  body: Record<string, unknown>;
 }
 
 /**
- * Bangun respons contoh (offline) yang mengikuti amplop ApiResponse.
- * Dipakai untuk pratinjau JSON di Tab 1 dan mode "Gunakan Data Contoh Offline" di Tab 3.
+ * Bangun respons contoh (offline) yang 100% identik dengan struktur JSON
+ * Many-to-Many live endpoint `/api/v1/*` (`occupancies` array).
  */
 export function buildSampleResponse(id: GatewayEndpointId, rawParam?: string | null): SampleResponse {
   const param = (rawParam ?? '').trim().toUpperCase();
+  const locationsById = new Map(SAMPLE_LOCATIONS.map((l) => [l.id, l]));
+  const tenantsById = new Map(SAMPLE_TENANTS.map((t) => [t.id, t]));
 
   if (id === 'tenants') {
-    const data = SAMPLE_TENANTS.map((tenant) => ({
-      id_tenant: tenant.id_tenant,
-      nama_tenant: tenant.nama_tenant,
-      status_tenant: tenant.status_tenant,
-      kode_kavling: tenant.kode_kavling,
-      mapping_kode_lokal: tenant.mapping_kode_lokal,
-    }));
-    return sampleOk(data, { total: data.length, page: 1, limit: 50 });
+    const data = SAMPLE_TENANTS.map((tenant) => {
+      const tenantOccs = SAMPLE_OCCUPANCIES.filter((o) => o.tenantId === tenant.id);
+      const occupancies = tenantOccs.map((occ) => {
+        const loc = locationsById.get(occ.locationId)!;
+        return {
+          id: occ.id,
+          contractNumber: occ.contractNumber,
+          occupancyRole: occ.occupancyRole,
+          status: occ.status,
+          location: {
+            id: loc.id,
+            kavlingCode: loc.kavlingCode,
+            zone: loc.zone,
+            areaSqm: loc.areaSqm,
+          },
+        };
+      });
+
+      return {
+        id: tenant.id,
+        standardCode: tenant.id_tenant,
+        name: tenant.nama_tenant,
+        occupancies,
+        id_tenant: tenant.id_tenant,
+        nama_tenant: tenant.nama_tenant,
+        nib_npwp: tenant.nib_npwp,
+        sektor_industri: tenant.sektor_industri,
+        kode_kavling: occupancies[0]?.location.kavlingCode ?? null,
+        daftar_kavling: occupancies.map((o) => o.location.kavlingCode),
+        status_tenant: tenant.status_tenant,
+        mapping_kode_lokal: tenant.mapping_kode_lokal,
+        terakhir_diperbarui: SAMPLE_UPDATED_AT,
+      };
+    });
+
+    return {
+      status: 200,
+      body: {
+        status: 'success',
+        scope_isolation: 'Keuangan & SDM Terisolasi',
+        total: data.length,
+        data,
+      },
+    };
   }
 
   if (id === 'mapping') {
@@ -878,75 +1136,174 @@ export function buildSampleResponse(id: GatewayEndpointId, rawParam?: string | n
       [t.mapping_kode_lokal.bisnis, t.mapping_kode_lokal.aset, t.mapping_kode_lokal.utilitas].includes(code),
     );
     if (!tenant) {
-      return sampleError(404, 'NOT_FOUND', `Kode lokal ${code} tidak terdaftar pada mapping ID Induk.`);
+      return {
+        status: 404,
+        body: {
+          status: 'error',
+          code: 'MAPPING_NOT_FOUND',
+          message: `Kode lokal '${code}' belum terdaftar pada tabel mapping_kode_lokal.`,
+        },
+      };
     }
-    const divisi =
+
+    const divisiKey =
       tenant.mapping_kode_lokal.bisnis === code
-        ? 'BISNIS'
+        ? 'bisnis'
         : tenant.mapping_kode_lokal.aset === code
-          ? 'ASET'
-          : 'UTILITAS';
-    return sampleOk({
-      kode_lokal: code,
-      divisi_asal: divisi,
-      id_tenant: tenant.id_tenant,
-      nama_tenant: tenant.nama_tenant,
-      kode_kavling: tenant.kode_kavling,
-      mapping_kode_lokal: tenant.mapping_kode_lokal,
+          ? 'aset'
+          : 'utilitas';
+    const divisiAsal = divisiKey.toUpperCase();
+    const tenantOccs = SAMPLE_OCCUPANCIES.filter((o) => o.tenantId === tenant.id);
+    const occupancies = tenantOccs.map((occ) => {
+      const loc = locationsById.get(occ.locationId)!;
+      return {
+        id: occ.id,
+        kavlingCode: loc.kavlingCode,
+        contractNumber: occ.contractNumber,
+        occupancyRole: occ.occupancyRole,
+        status: occ.status,
+      };
     });
+
+    return {
+      status: 200,
+      body: {
+        status: 'success',
+        data: {
+          kode_lokal_dicari: code,
+          divisi_asal: divisiAsal,
+          alias_lama: tenant.alias_lokal[divisiKey],
+          id_tenant: tenant.id_tenant,
+          standardCode: tenant.id_tenant,
+          nama_tenant_baku: tenant.nama_tenant,
+          kode_kavling: occupancies[0]?.kavlingCode ?? null,
+          daftar_kavling: occupancies.map((o) => o.kavlingCode),
+          occupancies,
+          mapping_kode_lokal: tenant.mapping_kode_lokal,
+          terakhir_diperbarui: SAMPLE_UPDATED_AT,
+        },
+      },
+    };
   }
 
-  const kavling = param || 'K-01';
+  const kavling = param || (id === 'locations' ? 'K-02' : 'K-01');
   if (!KAVLING_PATTERN.test(kavling)) {
-    return sampleError(
-      400,
-      'VALIDATION_ERROR',
-      `Kode kavling "${kavling}" tidak sesuai Kamus Data (format baku K-01 s.d. K-12).`,
-    );
+    return {
+      status: 400,
+      body: {
+        status: 'error',
+        code: 'VALIDATION_ERROR',
+        message: `Kode kavling "${kavling}" tidak sesuai Kamus Data (format baku K-01 s.d. K-12).`,
+      },
+    };
   }
-  const tenant = SAMPLE_TENANTS.find((t) => t.kode_kavling === kavling) ?? null;
+
+  const location = SAMPLE_LOCATIONS.find((l) => l.kavlingCode === kavling);
+  if (!location) {
+    return {
+      status: 404,
+      body: {
+        status: 'error',
+        code: id === 'locations' ? 'LOCATION_NOT_FOUND' : 'KAVLING_NOT_FOUND',
+        message: `Kode kavling '${kavling}' tidak ditemukan di Master Lokasi.`,
+      },
+    };
+  }
+
+  const locOccs = SAMPLE_OCCUPANCIES.filter((o) => o.locationId === location.id);
+  const primaryTenant = locOccs[0] ? (tenantsById.get(locOccs[0].tenantId) ?? null) : null;
 
   if (id === 'locations') {
-    if (!tenant) {
-      return sampleOk({
-        kode_kavling: kavling,
-        id_tenant: null,
-        nama_tenant: null,
-        status_tenant: null,
-        status_okupansi: 'Kosong / Tersedia',
-        mapping_kode_lokal: null,
-      });
-    }
-    return sampleOk({
-      kode_kavling: tenant.kode_kavling,
-      id_tenant: tenant.id_tenant,
-      nama_tenant: tenant.nama_tenant,
-      status_tenant: tenant.status_tenant,
-      mapping_kode_lokal: tenant.mapping_kode_lokal,
+    const occupancies = locOccs.map((occ) => {
+      const t = tenantsById.get(occ.tenantId)!;
+      return {
+        id: occ.id,
+        contractNumber: occ.contractNumber,
+        occupancyRole: occ.occupancyRole,
+        status: occ.status,
+        tenant: {
+          id: t.id,
+          standardCode: t.id_tenant,
+          name: t.nama_tenant,
+        },
+      };
     });
+
+    const daftarTenant = locOccs.map((occ) => {
+      const t = tenantsById.get(occ.tenantId)!;
+      return {
+        id_tenant: t.id_tenant,
+        nama_tenant: t.nama_tenant,
+        nomor_kontrak: occ.contractNumber,
+        peran: occ.occupancyRole,
+        status_tenant: t.status_tenant,
+        mapping_kode_lokal: t.mapping_kode_lokal,
+      };
+    });
+
+    return {
+      status: 200,
+      body: {
+        status: 'success',
+        data: {
+          id: location.id,
+          kavlingCode: location.kavlingCode,
+          zone: location.zone,
+          areaSqm: location.areaSqm,
+          occupancies,
+          kode_kavling: location.kavlingCode,
+          zona_blok: location.zone,
+          luas_lahan_m2: location.areaSqm,
+          status_okupansi: location.occupancyStatus,
+          id_tenant: primaryTenant?.id_tenant ?? null,
+          nama_tenant: primaryTenant?.nama_tenant ?? null,
+          status_tenant: primaryTenant?.status_tenant ?? null,
+          mapping_kode_lokal: primaryTenant?.mapping_kode_lokal ?? null,
+          daftar_tenant: daftarTenant,
+          terakhir_diperbarui: SAMPLE_UPDATED_AT,
+        },
+      },
+    };
   }
 
-  // utilities
-  if (!tenant) {
-    return sampleOk({ kavling, id_tenant: null, kode_lokal_utilitas: null, layanan: [] });
-  }
-  const layanan: Array<{ jenis: string; status: string; kapasitas: string | null }> = [];
-  if (tenant.utilitas.air_industri_m3_hari !== null) {
-    layanan.push({ jenis: 'Air Industri', status: 'Aktif', kapasitas: `${tenant.utilitas.air_industri_m3_hari} m³/hari` });
-  }
-  if (tenant.utilitas.listrik_kva !== null) {
-    layanan.push({ jenis: 'Listrik Kawasan', status: 'Aktif', kapasitas: `${tenant.utilitas.listrik_kva} kVA` });
-  }
-  if (tenant.utilitas.ipal) {
-    layanan.push({ jenis: 'IPAL', status: 'Terhubung', kapasitas: null });
-  }
-  return sampleOk({
-    kavling,
-    id_tenant: tenant.id_tenant,
-    nama_tenant: tenant.nama_tenant,
-    kode_lokal_utilitas: tenant.mapping_kode_lokal.utilitas,
-    layanan,
+  // utilities (?kavling=K-xx)
+  const daftarTenant = locOccs.map((occ) => {
+    const t = tenantsById.get(occ.tenantId)!;
+    return {
+      id_tenant: t.id_tenant,
+      nama_tenant: t.nama_tenant,
+      nomor_kontrak: occ.contractNumber,
+      peran: occ.occupancyRole,
+    };
   });
+
+  const layananUtilitas = SAMPLE_UTILITIES.filter((u) => u.locationId === location.id).map((u) => {
+    const t = tenantsById.get(u.tenantId)!;
+    return {
+      id_tenant: t.id_tenant,
+      nama_tenant: t.nama_tenant,
+      jenis_layanan: u.utilityType,
+      nomor_meter: u.meterNumber,
+      pemakaian_bulanan: u.monthlyUsage,
+      periode: u.billingPeriod,
+    };
+  });
+
+  return {
+    status: 200,
+    body: {
+      status: 'success',
+      data: {
+        kode_kavling: location.kavlingCode,
+        zona_blok: location.zone,
+        id_tenant: primaryTenant?.id_tenant ?? null,
+        nama_tenant: primaryTenant?.nama_tenant ?? null,
+        daftar_tenant: daftarTenant,
+        layanan_utilitas: layananUtilitas,
+        terakhir_diperbarui: SAMPLE_UPDATED_AT,
+      },
+    },
+  };
 }
 
 /* ========================================================================== */

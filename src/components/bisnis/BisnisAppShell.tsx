@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { SierLogoMark } from "@/components/bisnis/SierLogoMark";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
@@ -199,16 +199,17 @@ export function BisnisAppShell({
 
       {/* Main Content Area */}
       <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="lg:hidden shrink-0 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+              className="lg:hidden inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
               aria-label="Buka menu navigasi"
               aria-expanded={drawerOpen}
             >
-              Menu
+              <Menu className="h-3.5 w-3.5" />
+              <span>Menu</span>
             </button>
             <nav
               aria-label="Breadcrumb"
@@ -220,11 +221,11 @@ export function BisnisAppShell({
                   <React.Fragment key={`${segment}-${index}`}>
                     {index > 0 && <span className="text-[#94A3B8]">&gt;</span>}
                     <span
-                      className={
+                      className={`truncate ${
                         isLast
                           ? "font-semibold text-[#0F172A]"
                           : "font-medium text-[#64748B]"
-                      }
+                      }`}
                     >
                       {segment}
                     </span>
@@ -238,14 +239,14 @@ export function BisnisAppShell({
             type="button"
             onClick={() => void refreshAll()}
             disabled={loading}
-            className="rounded-md border border-[#E2E8F0] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-medium text-[#334155] transition-colors disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-md border border-[#E2E8F0] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-medium text-[#334155] transition-colors disabled:opacity-50"
             title="Muat ulang data dari database"
           >
             {loading ? "Memuat..." : "Muat Ulang"}
           </button>
         </header>
 
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-4 max-w-[1400px] w-full mx-auto">
+        <main className="min-w-0 flex-1 overflow-x-hidden px-4 sm:px-6 lg:px-8 py-4 max-w-[1400px] w-full mx-auto">
           {children}
         </main>
       </div>

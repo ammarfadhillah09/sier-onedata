@@ -4,6 +4,10 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BisnisImportModal } from "@/components/bisnis/BisnisImportModal";
+import {
+  DashboardKpiCard,
+  DashboardKpiGrid,
+} from "@/components/dashboard/DashboardKpiCard";
 import { LocationModal } from "@/components/master-data/LocationModal";
 import { getActiveLocationOccupancies } from "@/components/master-data/helpers";
 import { useAuth } from "@/context/AuthContext";
@@ -161,31 +165,31 @@ export function AsetDashboardView() {
     dashboardStats.vacantKavlings + dashboardStats.reservedKavlings;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0F172A] leading-snug">
             Ringkasan Manajemen Kavling &amp; Properti Kawasan
           </h1>
-          <p className="mt-1 text-[13px] text-[#64748B]">
+          <p className="mt-1 text-[13px] text-[#64748B] leading-relaxed">
             Pemantauan alokasi kavling baku, okupansi kawasan, relasi
             multi-tenant, dan sinkronisasi spasial SIER-09.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setImportModalOpen(true)}
-            className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors"
+            className="whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors"
           >
             Impor Excel (.xlsx)
           </button>
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
-            className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2.5 text-[13px] font-semibold transition-colors"
+            className="whitespace-nowrap rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2.5 text-[13px] font-semibold transition-colors"
           >
             + Tambah Kavling Baru
           </button>
@@ -198,103 +202,73 @@ export function AsetDashboardView() {
         </div>
       )}
 
-      {/* 4 KPI Summary Cards (100% Real-Time PostgreSQL, Zero Decorative Icons) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Total Kavling &amp; Properti Baku
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF] tabular-nums">
-              {loading ? "..." : `${areaMetrics.multiTenantCount} Multi-Tenant`}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${locations.length} Kavling`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+      {/* 4 KPI Summary Cards (CSS Subgrid Aligned) */}
+      <DashboardKpiGrid>
+        <DashboardKpiCard
+          title="Total Kavling & Properti Baku"
+          badge={
+            loading ? "..." : `${areaMetrics.multiTenantCount} Multi-Tenant`
+          }
+          badgeTone="blue"
+          value={loading ? "..." : `${locations.length} Kavling`}
+          footer={
+            <>
               {dashboardStats.occupiedKavlings} Terisi &bull;{" "}
               {availableKavlings} Tersedia / Dipesan
-            </p>
-          </div>
-        </div>
+            </>
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Tingkat Okupansi Kawasan
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF] tabular-nums">
-              {loading ? "..." : `${dashboardStats.occupancyRate}% Okupansi`}
-            </span>
-          </div>
-          <div>
-            <p className="text-[22px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading
-                ? "..."
-                : `${dashboardStats.occupancyRate}% • ${areaMetrics.occupiedAreaSqm.toLocaleString("id-ID")} m²`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+        <DashboardKpiCard
+          title="Tingkat Okupansi Kawasan"
+          badge={loading ? "..." : `${dashboardStats.occupancyRate}% Okupansi`}
+          badgeTone="blue"
+          value={
+            loading
+              ? "..."
+              : `${dashboardStats.occupancyRate}% • ${areaMetrics.occupiedAreaSqm.toLocaleString("id-ID")} m²`
+          }
+          footer={
+            <>
               Terisi dari total{" "}
               {areaMetrics.totalAreaSqm.toLocaleString("id-ID")} m&sup2; lahan
               kawasan
-            </p>
-          </div>
-        </div>
+            </>
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Konflik Kode Kavling Lintas Divisi
-            </p>
-            <span
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                kavlingConflictTotal > 0
-                  ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-                  : "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-              }`}
-            >
-              {kavlingConflictTotal > 0 ? "Perlu Keputusan" : "Terkendali"}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${kavlingConflictTotal} Item`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+        <DashboardKpiCard
+          title="Konflik Kode Kavling Lintas Divisi"
+          badge={kavlingConflictTotal > 0 ? "Perlu Keputusan" : "Terkendali"}
+          badgeTone={kavlingConflictTotal > 0 ? "red" : "emerald"}
+          value={loading ? "..." : `${kavlingConflictTotal} Item`}
+          footer={
+            <>
               {doubleKavlingCount} Konflik Kode Kavling &bull;{" "}
               {multiTenantPendingCount} Klaim Multi-Tenant
-            </p>
-          </div>
-        </div>
+            </>
+          }
+        />
 
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Sinkronisasi Spasial SIER-09
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-              API v1 Aktif
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${spatialSyncRate}% Sinkron`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
+        <DashboardKpiCard
+          title="Sinkronisasi Spasial SIER-09"
+          badge="API v1 Aktif"
+          badgeTone="emerald"
+          value={loading ? "..." : `${spatialSyncRate}% Sinkron`}
+          footer={
+            <>
               {locations.length} data kavling siap di{" "}
               <code className="font-mono text-[#1E40AF]">/api/v1/locations</code>
-            </p>
-          </div>
-        </div>
-      </div>
+            </>
+          }
+        />
+      </DashboardKpiGrid>
 
       {/* Lower Two-Column Workspace: Decision Queue & RBAC Matrix */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <section className="xl:col-span-7 bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-start justify-between gap-3">
-            <div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <section className="lg:col-span-7 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-[15px] font-bold text-[#0F172A]">
                 Antrean Keputusan Konflik Kavling
               </h2>
@@ -305,7 +279,7 @@ export function AsetDashboardView() {
             </div>
             <Link
               href="/validation-gate"
-              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0"
+              className="text-[12px] font-semibold text-[#1E40AF] hover:underline shrink-0 whitespace-nowrap"
             >
               Tinjau di Conflict Gate &rarr;
             </Link>
@@ -313,7 +287,7 @@ export function AsetDashboardView() {
 
           <div className="p-4 space-y-2.5">
             {priorityQueue.length === 0 ? (
-              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-6 text-center text-[13px] text-[#64748B]">
+              <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-6 text-center text-[13px] text-[#64748B]">
                 Tidak ada konflik kode kavling yang menunggu keputusan Divisi
                 Aset.
               </div>
@@ -322,19 +296,19 @@ export function AsetDashboardView() {
                 <Link
                   key={item.id}
                   href="/validation-gate"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors"
+                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
                 >
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="font-mono text-[12px] font-semibold text-[#1E40AF]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                    <span className="shrink-0 whitespace-nowrap font-mono text-[12px] font-semibold text-[#1E40AF]">
                       {item.code}
                     </span>
                     <span className="text-[#CBD5E1]">&bull;</span>
-                    <span className="text-[13px] font-semibold text-[#0F172A] truncate">
+                    <span className="min-w-0 text-[13px] font-semibold text-[#0F172A] break-words sm:truncate">
                       {item.name}
                     </span>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`self-start sm:self-center shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       item.badgeTone === "amber"
                         ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
                         : item.badgeTone === "blue"
@@ -350,8 +324,8 @@ export function AsetDashboardView() {
           </div>
         </section>
 
-        <section className="xl:col-span-5 bg-white rounded-lg border border-[#E2E8F0] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#E2E8F0]">
+        <section className="lg:col-span-5 min-w-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
             <h2 className="text-[15px] font-bold text-[#0F172A]">
               Matriks Hak Akses Divisi Anda (RBAC)
             </h2>
@@ -364,36 +338,36 @@ export function AsetDashboardView() {
           <div className="p-4 space-y-2.5">
             <Link
               href="/master-data?tab=tenants"
-              className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors"
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
-              <span className="text-[13px] font-semibold text-[#0F172A]">
+              <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
                 Master Tenant ({tenants.length})
               </span>
-              <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only
               </span>
             </Link>
 
             <Link
               href="/master-data?tab=locations"
-              className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors"
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
-              <span className="text-[13px] font-semibold text-[#0F172A]">
+              <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
                 Master Lokasi / Kavling ({locations.length})
               </span>
-              <span className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#15803D]">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#15803D]">
                 Akses Edit Penuh
               </span>
             </Link>
 
             <Link
               href="/master-data?tab=utilities"
-              className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors"
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-3 transition-colors min-w-0"
             >
-              <span className="text-[13px] font-semibold text-[#0F172A]">
+              <span className="min-w-0 truncate text-[13px] font-semibold text-[#0F172A]">
                 Master Utilitas ({utilities.length})
               </span>
-              <span className="rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
+              <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#64748B]">
                 Read-Only
               </span>
             </Link>

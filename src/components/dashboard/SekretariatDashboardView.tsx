@@ -3,6 +3,10 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ComplianceChartCard } from "@/components/dashboard/ComplianceChartCard";
+import {
+  DashboardKpiCard,
+  DashboardKpiGrid,
+} from "@/components/dashboard/DashboardKpiCard";
 import { ReportPreviewModal } from "@/components/dashboard/ReportPreviewModal";
 import { useData } from "@/context/DataContext";
 import { exportDashboardExcel, exportDashboardPdf } from "@/lib/exporters";
@@ -99,25 +103,25 @@ export function SekretariatDashboardView() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Page Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0F172A] leading-snug">
             Dashboard Eksekutif &amp; Rekapitulasi Laporan SIER
           </h1>
-          <p className="mt-1 text-[13px] text-[#64748B]">
+          <p className="mt-1 text-[13px] text-[#64748B] leading-relaxed">
             Ringkasan konsolidasi Single Source of Truth lintas Divisi Bisnis,
             Aset, dan Utilitas untuk pelaporan manajemen.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end shrink-0 sm:max-w-[360px] xl:max-w-none">
           <select
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
             aria-label="Pilih periode laporan"
-            className="rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+            className="whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
           >
             <option value="November 2026">November 2026</option>
             <option value="Oktober 2026">Oktober 2026</option>
@@ -127,7 +131,7 @@ export function SekretariatDashboardView() {
           <button
             type="button"
             onClick={() => setReportModalOpen(true)}
-            className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2 text-[13px] font-semibold text-[#0F172A] transition-colors"
+            className="whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2 text-[13px] font-semibold text-[#0F172A] transition-colors"
           >
             Pratinjau Rekap
           </button>
@@ -135,7 +139,7 @@ export function SekretariatDashboardView() {
           <button
             type="button"
             onClick={handleExportExcel}
-            className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] px-4 py-2 text-[13px] font-semibold text-[#15803D] transition-colors"
+            className="whitespace-nowrap rounded-md border border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7] px-4 py-2 text-[13px] font-semibold text-[#15803D] transition-colors"
           >
             Ekspor Excel (.xlsx)
           </button>
@@ -143,7 +147,7 @@ export function SekretariatDashboardView() {
           <button
             type="button"
             onClick={handleExportPdf}
-            className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[13px] font-semibold transition-colors"
+            className="whitespace-nowrap rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[13px] font-semibold transition-colors"
           >
             Ekspor Laporan PDF
           </button>
@@ -162,136 +166,92 @@ export function SekretariatDashboardView() {
         </div>
       )}
 
-      {/* 4 Executive KPI Cards (100% Real-Time PostgreSQL, Zero Decorative Icons) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Total Entitas Tenant Aktif
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-              0 Duplikasi
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading
-                ? "..."
-                : `${dashboardStats.totalActiveTenants} / ${tenants.length} Entitas`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
-              Terkonsolidasi dari {metrics.totalCodeMappings} kode lokal divisi
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Okupansi Kavling Baku
-            </p>
-            <span className="shrink-0 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF] tabular-nums">
-              {loading ? "..." : `${dashboardStats.occupancyRate}% Okupansi`}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading
-                ? "..."
-                : `${dashboardStats.occupiedKavlings} / ${dashboardStats.totalKavlings} Kavling`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
-              Total luas {metrics.totalAreaSqm.toLocaleString("id-ID")} m&sup2;
-              &bull; {dashboardStats.vacantKavlings} Kosong
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Skor Kesehatan Data (SSOT)
-            </p>
-            <span
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                dashboardStats.dataHealthScore >= 80
-                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-                  : "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
-              }`}
-            >
-              {dashboardStats.dataHealthScore >= 80
-                ? "Melampaui Target 80%"
-                : "Target >= 80%"}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${dashboardStats.dataHealthScore}%`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B]">
-              Rata-rata kepatuhan pemetaan 3 divisi operasional
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-[12px] font-medium text-[#64748B] leading-snug">
-              Konflik Lintas Divisi Aktif
-            </p>
-            <span
-              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                dashboardStats.pendingConflicts > 0
-                  ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
-                  : "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]"
-              }`}
-            >
-              {dashboardStats.pendingConflicts > 0
-                ? "Dalam Verifikasi Divisi"
-                : "Terkendali"}
-            </span>
-          </div>
-          <div>
-            <p className="text-[24px] font-bold text-[#0F172A] tabular-nums leading-tight">
-              {loading ? "..." : `${dashboardStats.pendingConflicts} Item`}
-            </p>
-            <p className="mt-1 text-[12px] text-[#64748B] tabular-nums">
-              {auditLogs.length} Log Audit Append-Only terverifikasi
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Lower Two-Column Workspace: Compliance Chart & Monthly Report Reconciliation Efficiency */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <ComplianceChartCard
-          divisionCompliance={dashboardStats.divisionCompliance}
-          className="xl:col-span-7"
+      {/* 4 Executive KPI Cards (CSS Subgrid Aligned) */}
+      <DashboardKpiGrid>
+        <DashboardKpiCard
+          title="Total Entitas Tenant Aktif"
+          badge="0 Duplikasi"
+          badgeTone="emerald"
+          value={
+            loading
+              ? "..."
+              : `${dashboardStats.totalActiveTenants} / ${tenants.length} Entitas`
+          }
+          footer={`Terkonsolidasi dari ${metrics.totalCodeMappings} kode lokal divisi`}
         />
 
-        <section className="xl:col-span-5 bg-white rounded-lg border border-[#E2E8F0] p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
+        <DashboardKpiCard
+          title="Okupansi Kavling Baku"
+          badge={loading ? "..." : `${dashboardStats.occupancyRate}% Okupansi`}
+          badgeTone="blue"
+          value={
+            loading
+              ? "..."
+              : `${dashboardStats.occupiedKavlings} / ${dashboardStats.totalKavlings} Kavling`
+          }
+          footer={
+            <>
+              Total luas {metrics.totalAreaSqm.toLocaleString("id-ID")} m&sup2;
+              &bull; {dashboardStats.vacantKavlings} Kosong
+            </>
+          }
+        />
+
+        <DashboardKpiCard
+          title="Skor Kesehatan Data (SSOT)"
+          badge={
+            dashboardStats.dataHealthScore >= 80
+              ? "Melampaui Target 80%"
+              : "Target >= 80%"
+          }
+          badgeTone={dashboardStats.dataHealthScore >= 80 ? "emerald" : "amber"}
+          value={loading ? "..." : `${dashboardStats.dataHealthScore}%`}
+          footer="Rata-rata kepatuhan pemetaan 3 divisi operasional"
+        />
+
+        <DashboardKpiCard
+          title="Konflik Lintas Divisi Aktif"
+          badge={
+            dashboardStats.pendingConflicts > 0
+              ? "Dalam Verifikasi Divisi"
+              : "Terkendali"
+          }
+          badgeTone={dashboardStats.pendingConflicts > 0 ? "amber" : "emerald"}
+          value={loading ? "..." : `${dashboardStats.pendingConflicts} Item`}
+          footer={`${auditLogs.length} Log Audit Append-Only terverifikasi`}
+        />
+      </DashboardKpiGrid>
+
+      {/* Lower Two-Column Workspace: Compliance Chart & Monthly Report Reconciliation */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <ComplianceChartCard
+          divisionCompliance={dashboardStats.divisionCompliance}
+          className="lg:col-span-7"
+        />
+
+        <section className="lg:col-span-5 min-w-0 bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-4 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold text-[#0F172A]">
                   Efisiensi Rekonsiliasi Laporan Bulanan
                 </h2>
-                <p className="mt-0.5 text-[12px] text-[#64748B]">
+                <p className="mt-0.5 text-[12px] text-[#64748B] leading-relaxed">
                   Konsolidasi otomatis dari tabel Master Data PostgreSQL untuk
                   periode {period}.
                 </p>
               </div>
-              <span className="rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D] tabular-nums">
+              <span className="shrink-0 whitespace-nowrap rounded-full border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D] tabular-nums">
                 {metrics.consolidationPct}% Siap Rekap
               </span>
             </div>
 
-            <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[12px]">
-                <span className="font-medium text-[#334155]">
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[12px] min-w-0">
+                <span className="min-w-0 truncate font-medium text-[#334155]">
                   Kesiapan Konsolidasi Lintas 3 Divisi
                 </span>
-                <span className="font-bold text-[#0F3D68] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-bold text-[#0F3D68] tabular-nums">
                   {metrics.consolidationPct}%
                 </span>
               </div>
@@ -304,46 +264,48 @@ export function SekretariatDashboardView() {
             </div>
 
             <div className="space-y-2 text-[12px]">
-              <div className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-                <span className="text-[#334155]">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 min-w-0">
+                <span className="min-w-0 text-[#334155]">
                   Entitas Terkonsolidasi Penuh (3 Divisi)
                 </span>
-                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
                   {metrics.fullyMappedTenants} / {tenants.length} Tenant
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-                <span className="text-[#334155]">Tiket Validasi Selesai</span>
-                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 min-w-0">
+                <span className="min-w-0 text-[#334155]">
+                  Tiket Validasi Selesai
+                </span>
+                <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
                   {metrics.resolvedGates} / {validations.length} Tiket
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-                <span className="text-[#334155]">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 min-w-0">
+                <span className="min-w-0 text-[#334155]">
                   Integritas Log Audit (HMAC-SHA256)
                 </span>
-                <span className="font-mono font-semibold text-[#15803D] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#15803D] tabular-nums">
                   {metrics.validHmacCount} / {auditLogs.length} Valid
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-                <span className="text-[#334155]">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 min-w-0">
+                <span className="min-w-0 text-[#334155]">
                   Sambungan Utilitas Periode ({metrics.latestBillingPeriod})
                 </span>
-                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
                   {utilities.length} Sambungan
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-[12px]">
-            <span className="text-[#64748B]">
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[12px] min-w-0">
+            <span className="min-w-0 text-[#64748B]">
               Ekspor Excel &amp; PDF bersumber langsung dari database SSOT.
             </span>
             <Link
               href="/audit-logs"
-              className="font-semibold text-[#1E40AF] hover:underline shrink-0"
+              className="font-semibold text-[#1E40AF] hover:underline shrink-0 whitespace-nowrap"
             >
               Buka Riwayat Audit Log &rarr;
             </Link>
