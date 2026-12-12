@@ -152,6 +152,22 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
     label: "Validasi Ditolak",
     badgeClass: "bg-red-50 text-red-700 border-red-200",
   },
+  RULE_CREATED: {
+    label: "Penambahan Aturan Kamus Data",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  RULE_UPDATED: {
+    label: "Pembaruan Aturan Kamus Data",
+    badgeClass: "bg-blue-50 text-[#083B70] border-blue-200",
+  },
+  RULE_ACTIVATED: {
+    label: "Pengaktifan Aturan Kamus Data",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  RULE_DEACTIVATED: {
+    label: "Penonaktifan Aturan Kamus Data",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
   USER_CREATED: {
     label: "Pembuatan Akun PIC",
     badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",

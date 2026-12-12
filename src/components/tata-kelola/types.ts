@@ -651,9 +651,9 @@ export const DEFAULT_VALIDATION_RULES: readonly ValidationRule[] = [
     name: 'Format Kode Kavling',
     target: 'master_lokasi.kode_kavling',
     kind: 'REGEX_REFERENCE',
-    parameter: 'Regex: ^K-(0[1-9]|[1-9][0-9])$ (K-01 s.d. K-99)',
+    parameter: 'Regex: ^K-(0[1-9]|[1-9][0-9]+)$ (K-01 ke atas)',
     action: 'HOLD_AND_NOTIFY',
-    guidance: 'Kode kavling baku berformat K- diikuti dua digit nomor urut K-01 s.d. K-99.',
+    guidance: 'Kode kavling baku berformat K- diikuti nomor urut resmi K-01 ke atas.',
     enabled: true,
     locked: false,
     isCustom: false,
@@ -1067,7 +1067,7 @@ const SAMPLE_UTILITIES: readonly SampleUtilityItem[] = [
 ];
 
 /** Pola kode kavling baku (sama dengan aturan "Format Kode Kavling"). */
-export const KAVLING_PATTERN = /^K-(0[1-9]|[1-9][0-9])$/;
+export const KAVLING_PATTERN = /^K-(0[1-9]|[1-9][0-9]+)$/;
 
 export interface SampleResponse {
   status: number;

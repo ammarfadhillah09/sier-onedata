@@ -8,15 +8,18 @@ import type {
   CreateTenantRequest,
   CreatedUserWithActivationDTO,
   CreateUserRequest,
+  CreateValidationRuleRequest,
   LocationDTO,
   OccupancyStatus,
   ReviewValidationRequest,
   TenantDTO,
   UpdateLocationRequest,
+  UpdateValidationRuleRequest,
   UserDTO,
   UtilityRecordDTO,
   UtilityType,
   ValidationGateDTO,
+  ValidationRuleDTO,
 } from "@/types/api";
 import type {
   GatewayPreviewResponse,
@@ -228,6 +231,31 @@ export function toggleUserActive(userId: string): Promise<UserDTO> {
   return apiFetch<UserDTO>(`/api/users/${userId}`, {
     method: "PATCH",
     body: JSON.stringify({ action: "toggle_active" }),
+  });
+}
+
+// --- Validation Rules (Kamus Data) ---
+
+export function getValidationRules(): Promise<ValidationRuleDTO[]> {
+  return apiFetch<ValidationRuleDTO[]>("/api/validation-rules");
+}
+
+export function createValidationRule(
+  input: CreateValidationRuleRequest
+): Promise<ValidationRuleDTO> {
+  return apiFetch<ValidationRuleDTO>("/api/validation-rules", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateValidationRule(
+  id: string,
+  input: UpdateValidationRuleRequest
+): Promise<ValidationRuleDTO> {
+  return apiFetch<ValidationRuleDTO>(`/api/validation-rules/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
   });
 }
 

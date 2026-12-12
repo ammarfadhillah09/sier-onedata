@@ -201,3 +201,19 @@ model AuditLog {
   @@index([created_at])
   @@map("audit_logs")
 }
+
+model ValidationRule {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  target_schema String
+  rule_type     String
+  pattern       String
+  description   String
+  is_active     Boolean  @default(true)
+  is_locked     Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@map("validation_rules")
+}

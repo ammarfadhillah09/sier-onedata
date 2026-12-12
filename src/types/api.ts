@@ -303,3 +303,42 @@ export interface ActivatedAccountDTO {
   full_name: string;
   role: Role;
 }
+
+export type ValidationRuleType =
+  | "PREFIX"
+  | "REGEX"
+  | "DUPLICATE_CHECK"
+  | "SYSTEM_LOCK";
+
+export interface ValidationRuleDTO {
+  id: string;
+  code: string;
+  name: string;
+  target_schema: string;
+  rule_type: ValidationRuleType;
+  pattern: string;
+  description: string;
+  is_active: boolean;
+  is_locked: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateValidationRuleRequest {
+  code: string;
+  name: string;
+  target_schema: string;
+  rule_type: ValidationRuleType;
+  pattern: string;
+  description: string;
+  is_active?: boolean;
+}
+
+export interface UpdateValidationRuleRequest {
+  name?: string;
+  target_schema?: string;
+  rule_type?: ValidationRuleType;
+  pattern?: string;
+  description?: string;
+  is_active?: boolean;
+}

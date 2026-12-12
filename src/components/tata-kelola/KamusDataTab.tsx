@@ -3,8 +3,9 @@
 /**
  * src/components/tata-kelola/KamusDataTab.tsx
  *
- * Layar 1 — Tab "1. Aturan Kamus Data"
- * Layar 2 — Modal "Tambah Aturan Standar Kamus Data"
+ * Tab "1. Aturan Kamus Data" — CRUD dinamis Validation Rules Engine terhubung
+ * ke /api/validation-rules dan /api/validation-rules/[id], serta pratinjau
+ * REST API Gateway.
  */
 
 import {
@@ -18,24 +19,22 @@ import {
   type SVGProps,
 } from 'react';
 import {
-  DEFAULT_VALIDATION_RULES,
+  createValidationRule,
+  getValidationRules,
+  updateValidationRule,
+} from '@/lib/dataService';
+import type { ValidationRuleDTO, ValidationRuleType } from '@/types/api';
+import {
   GATEWAY_ENDPOINTS,
   GATEWAY_ORDER_TAB_KAMUS,
   JSON_TOKEN_CLASS,
-  RULE_ACTION_OPTIONS,
   RULE_TARGET_OPTIONS,
-  VALIDATION_KIND_OPTIONS,
   buildSampleResponse,
   cn,
   copyToClipboard,
-  createLocalId,
   tokenizeJson,
   type CurrentUser,
   type GatewayEndpointId,
-  type RuleTarget,
-  type RuleViolationAction,
-  type ValidationKind,
-  type ValidationRule,
 } from './types';
 
 /* ========================================================================== */
@@ -67,6 +66,15 @@ function IconPlus(props: IconProps) {
   return (
     <IconBase {...props}>
       <path d="M12 5v14M5 12h14" />
+    </IconBase>
+  );
+}
+
+function IconEdit(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
     </IconBase>
   );
 }
@@ -123,15 +131,6 @@ function IconShield(props: IconProps) {
   );
 }
 
-function IconWarning(props: IconProps) {
-  return (
-    <IconBase {...props}>
-      <path d="M12 4l9 16H3l9-16z" />
-      <path d="M12 10v4M12 17h.01" />
-    </IconBase>
-  );
-}
-
 function IconChevronDown(props: IconProps) {
   return (
     <IconBase {...props}>
@@ -149,30 +148,47 @@ function IconArrowRight(props: IconProps) {
 }
 
 /* ========================================================================== */
-/* KONSTANTA GAYA                                                             */
+/* KONSTANTA GAYA & OPSI                                                      */
 /* ========================================================================== */
 
 const PRIMARY_BUTTON =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F3D75] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B2E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F3D75] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B2E59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60';
 
 const SECONDARY_BUTTON =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/30 focus-visible:ring-offset-2';
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/30 focus-visible:ring-offset-2';
 
 const INPUT_BASE =
-  'w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:outline-none focus:ring-2';
+  'w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition focus:outline-none focus:ring-2';
 
 const INPUT_OK = 'border-slate-200 focus:border-[#0F3D75] focus:ring-[#0F3D75]/15';
 const INPUT_ERROR = 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/15';
 
-const PARAMETER_PLACEHOLDER: Record<ValidationKind, string> = {
-  REGEX_REFERENCE: '^K-(0[1-9]|[1-9][0-9])$ (Contoh valid: K-01 s.d. K-99)',
-  PREFIX_FORMAT: "Wajib diawali 'PT ', tolak imbuhan 'Cabang' / 'Tbk.' tanpa spasi",
-  UNIQUE_FUZZY: 'Strict Unique Constraint + Fuzzy Name Check > 85%',
-  BLOCK_SENSITIVE: 'Blokir kolom gaji, rekening & data SDM dari impor dan API',
-};
-
-const GUIDANCE_PLACEHOLDER =
-  'Kode kavling wajib diawali huruf kapital K- diikuti 2 hingga 3 digit nomor urut resmi kawasan.';
+const RULE_TYPE_OPTIONS: ReadonlyArray<{
+  value: ValidationRuleType;
+  label: string;
+  placeholder: string;
+}> = [
+  {
+    value: 'REGEX',
+    label: 'Pola RegExp (REGEX)',
+    placeholder: '^K-(0[1-9]|[1-9][0-9]+)$',
+  },
+  {
+    value: 'PREFIX',
+    label: 'Validasi Awalan (PREFIX)',
+    placeholder: '^PT\\s+',
+  },
+  {
+    value: 'DUPLICATE_CHECK',
+    label: 'Cek Duplikasi (DUPLICATE_CHECK)',
+    placeholder: 'STRICT_UNIQUE_NIB_AND_FUZZY_NAME',
+  },
+  {
+    value: 'SYSTEM_LOCK',
+    label: 'Kunci Keamanan Sistem (SYSTEM_LOCK)',
+    placeholder: 'BLOCK_SENSITIVE_FINANCE_HR',
+  },
+];
 
 /* ========================================================================== */
 /* TOAST                                                                      */
@@ -180,14 +196,14 @@ const GUIDANCE_PLACEHOLDER =
 
 interface ToastState {
   id: number;
-  tone: 'success' | 'info';
+  tone: 'success' | 'info' | 'error';
   message: string;
 }
 
 function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () => void }) {
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(onDismiss, 3800);
+    const timer = window.setTimeout(onDismiss, 4000);
     return () => window.clearTimeout(timer);
   }, [toast, onDismiss]);
 
@@ -202,13 +218,21 @@ function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () =
           key={toast.id}
           className={cn(
             'pointer-events-auto flex max-w-sm items-start gap-3 rounded-xl border bg-white px-4 py-3 text-sm shadow-lg',
-            toast.tone === 'success' ? 'border-emerald-200' : 'border-slate-200',
+            toast.tone === 'success'
+              ? 'border-emerald-200'
+              : toast.tone === 'error'
+                ? 'border-rose-200'
+                : 'border-slate-200',
           )}
         >
           <span
             className={cn(
               'mt-0.5 flex h-6 w-6 items-center justify-center rounded-full',
-              toast.tone === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-600',
+              toast.tone === 'success'
+                ? 'bg-emerald-50 text-emerald-600'
+                : toast.tone === 'error'
+                  ? 'bg-rose-50 text-rose-600'
+                  : 'bg-slate-100 text-slate-600',
             )}
           >
             <IconCheck className="h-3.5 w-3.5" />
@@ -229,83 +253,53 @@ function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () =
 }
 
 /* ========================================================================== */
-/* KONTROL STATUS ATURAN                                                      */
+/* MODAL TAMBAH / EDIT ATURAN KAMUS DATA                                      */
 /* ========================================================================== */
 
-function RuleStatusControl({
-  rule,
-  onToggle,
-}: {
-  rule: ValidationRule;
-  onToggle: (id: string) => void;
-}) {
-  if (rule.locked) {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200"
-        title="Aturan sistem terkunci dan tidak dapat dimatikan"
-      >
-        <IconLock className="h-3.5 w-3.5" />
-        Locked ON
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={rule.enabled}
-      aria-label={`${rule.enabled ? 'Matikan' : 'Aktifkan'} aturan ${rule.name}`}
-      onClick={() => onToggle(rule.id)}
-      className={cn(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/40',
-        rule.enabled
-          ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 hover:bg-emerald-100'
-          : 'bg-slate-100 text-slate-500 ring-slate-200 hover:bg-slate-200',
-      )}
-    >
-      <span
-        className={cn('h-1.5 w-1.5 rounded-full', rule.enabled ? 'bg-emerald-500' : 'bg-slate-400')}
-      />
-      {rule.enabled ? 'ON' : 'OFF'}
-    </button>
-  );
-}
-
-/* ========================================================================== */
-/* LAYAR 2 — MODAL TAMBAH ATURAN                                              */
-/* ========================================================================== */
-
-interface AddRuleModalProps {
+interface RuleModalProps {
+  mode: 'create' | 'edit';
+  initialRule?: ValidationRuleDTO | null;
   adminName: string;
-  existingNames: readonly string[];
   onClose: () => void;
-  onSubmit: (rule: ValidationRule) => void;
+  onSaved: (saved: ValidationRuleDTO, mode: 'create' | 'edit') => void;
 }
 
-type FormErrors = Partial<Record<'name' | 'parameter', string>>;
+type FormErrors = Partial<
+  Record<'code' | 'name' | 'target_schema' | 'pattern' | 'description', string>
+>;
 
-function AddRuleModal({ adminName, existingNames, onClose, onSubmit }: AddRuleModalProps) {
+function RuleFormModal({
+  mode,
+  initialRule,
+  adminName,
+  onClose,
+  onSaved,
+}: RuleModalProps) {
   const titleId = useId();
-  const descId = useId();
+  const codeId = useId();
   const nameId = useId();
   const targetId = useId();
-  const kindId = useId();
-  const parameterId = useId();
-  const guidanceId = useId();
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const typeId = useId();
+  const patternId = useId();
+  const descId = useId();
+  const firstInputRef = useRef<HTMLInputElement>(null);
 
-  const [name, setName] = useState('');
-  const [target, setTarget] = useState<RuleTarget>('master_lokasi.kode_kavling');
-  const [kind, setKind] = useState<ValidationKind>('REGEX_REFERENCE');
-  const [parameter, setParameter] = useState('');
-  const [action, setAction] = useState<RuleViolationAction>('HOLD_AND_NOTIFY');
-  const [guidance, setGuidance] = useState('');
+  const [code, setCode] = useState(initialRule?.code ?? '');
+  const [name, setName] = useState(initialRule?.name ?? '');
+  const [targetSchema, setTargetSchema] = useState(
+    initialRule?.target_schema ?? 'master_lokasi.kode_kavling',
+  );
+  const [ruleType, setRuleType] = useState<ValidationRuleType>(
+    initialRule?.rule_type ?? 'REGEX',
+  );
+  const [pattern, setPattern] = useState(initialRule?.pattern ?? '');
+  const [description, setDescription] = useState(initialRule?.description ?? '');
   const [errors, setErrors] = useState<FormErrors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    nameInputRef.current?.focus();
+    firstInputRef.current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleKey = (event: KeyboardEvent) => {
@@ -318,276 +312,315 @@ function AddRuleModal({ adminName, existingNames, onClose, onSubmit }: AddRuleMo
     };
   }, [onClose]);
 
-  const handleKindChange = (value: ValidationKind) => {
-    setKind(value);
-    if (value === 'BLOCK_SENSITIVE') setTarget('Sistem Global');
-    setErrors((prev) => ({ ...prev, parameter: undefined }));
-  };
-
-  const validate = (): FormErrors => {
-    const next: FormErrors = {};
-    const trimmedName = name.trim();
-    const trimmedParameter = parameter.trim();
-
-    if (trimmedName.length < 3) {
-      next.name = 'Isi nama kategori aturan (minimal 3 karakter).';
-    } else if (existingNames.some((n) => n.toLowerCase() === trimmedName.toLowerCase())) {
-      next.name = 'Nama aturan ini sudah ada di Kamus Data. Gunakan nama lain.';
+  const validate = (): boolean => {
+    const nextErrors: FormErrors = {};
+    if (mode === 'create' && !code.trim()) {
+      nextErrors.code = 'Kode aturan wajib diisi (mis. KAVLING_FORMAT).';
     }
-
-    if (!trimmedParameter) {
-      next.parameter = 'Isi nilai baku atau pola regex yang akan diperiksa.';
-    } else if (kind === 'REGEX_REFERENCE') {
-      const pattern = trimmedParameter.replace(/^regex:\s*/i, '').split(/\s+/)[0] ?? '';
+    if (!name.trim()) {
+      nextErrors.name = 'Nama aturan wajib diisi.';
+    }
+    if (!targetSchema.trim()) {
+      nextErrors.target_schema = 'Target skema wajib diisi.';
+    }
+    if (!pattern.trim()) {
+      nextErrors.pattern = 'Pola / parameter validasi wajib diisi.';
+    } else if (ruleType === 'REGEX') {
       try {
-        // Validasi bahwa pola dapat dikompilasi sebelum disimpan.
-        new RegExp(pattern);
-      } catch {
-        next.parameter = `Pola regex "${pattern}" tidak valid. Periksa tanda kurung dan karakter escape.`;
+        new RegExp(pattern.trim());
+      } catch (err) {
+        nextErrors.pattern = `Sintaks RegExp tidak valid: ${
+          err instanceof Error ? err.message : 'periksa kembali pola Anda.'
+        }`;
       }
     }
-    return next;
-  };
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextErrors = validate();
+    if (!description.trim()) {
+      nextErrors.description = 'Deskripsi aturan wajib diisi.';
+    }
     setErrors(nextErrors);
-    if (nextErrors.name || nextErrors.parameter) return;
-
-    const trimmedParameter = parameter.trim();
-    const displayParameter =
-      kind === 'REGEX_REFERENCE' && !/^regex:/i.test(trimmedParameter)
-        ? `Regex: ${trimmedParameter}`
-        : trimmedParameter;
-
-    onSubmit({
-      id: createLocalId('rule'),
-      name: name.trim(),
-      target,
-      kind,
-      parameter: displayParameter,
-      action,
-      guidance: guidance.trim(),
-      enabled: true,
-      locked: kind === 'BLOCK_SENSITIVE',
-      isCustom: true,
-      createdBy: adminName,
-      createdAt: new Date().toISOString(),
-    });
+    return Object.keys(nextErrors).length === 0;
   };
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setServerError(null);
+    if (!validate()) return;
+
+    setSubmitting(true);
+    try {
+      if (mode === 'create') {
+        const created = await createValidationRule({
+          code: code.trim().toUpperCase().replace(/\s+/g, '_'),
+          name: name.trim(),
+          target_schema: targetSchema.trim(),
+          rule_type: ruleType,
+          pattern: pattern.trim(),
+          description: description.trim(),
+          is_active: true,
+        });
+        onSaved(created, 'create');
+      } else if (initialRule) {
+        const updated = await updateValidationRule(initialRule.id, {
+          name: name.trim(),
+          target_schema: targetSchema.trim(),
+          rule_type: ruleType,
+          pattern: pattern.trim(),
+          description: description.trim(),
+        });
+        onSaved(updated, 'edit');
+      }
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : 'Gagal menyimpan aturan Kamus Data.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const currentTypeOption = RULE_TYPE_OPTIONS.find((o) => o.value === ruleType);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descId}
-        className="flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200"
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold text-slate-900">
-              Tambah Aturan Standar Kamus Data
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-slate-900">
+              {mode === 'create'
+                ? 'Tambah Aturan Standar Kamus Data'
+                : `Edit Aturan: ${initialRule?.code}`}
             </h2>
-            <p id={descId} className="mt-1 text-sm text-slate-500">
-              Aturan baru akan langsung diterapkan pada mesin Validation &amp; Conflict Gate.
+            <p className="mt-0.5 text-xs text-slate-500">
+              Perubahan langsung tersimpan ke PostgreSQL dan berlaku pada validator impor Excel.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D75]/30"
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
             aria-label="Tutup modal"
           >
-            <IconClose className="h-5 w-5" />
+            <IconClose className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          {/* Body */}
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-            {/* Nama kategori */}
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto px-6 py-5">
+            {serverError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                {serverError}
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor={codeId}
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Kode Aturan <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  ref={mode === 'create' ? firstInputRef : undefined}
+                  id={codeId}
+                  type="text"
+                  value={code}
+                  disabled={mode === 'edit'}
+                  onChange={(e) => {
+                    setCode(e.target.value.toUpperCase());
+                    if (errors.code) setErrors((p) => ({ ...p, code: undefined }));
+                  }}
+                  placeholder="KAVLING_ZONE_FORMAT"
+                  className={cn(
+                    INPUT_BASE,
+                    'font-mono text-xs',
+                    mode === 'edit' && 'bg-slate-100 text-slate-500',
+                    errors.code ? INPUT_ERROR : INPUT_OK,
+                  )}
+                />
+                {errors.code ? (
+                  <p className="mt-1 text-xs text-rose-600">{errors.code}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label
+                  htmlFor={typeId}
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Tipe Aturan
+                </label>
+                <div className="relative">
+                  <select
+                    id={typeId}
+                    value={ruleType}
+                    onChange={(e) =>
+                      setRuleType(e.target.value as ValidationRuleType)
+                    }
+                    className={cn(INPUT_BASE, INPUT_OK, 'appearance-none pr-9')}
+                  >
+                    {RULE_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <IconChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                </div>
+              </div>
+            </div>
+
             <div>
-              <label htmlFor={nameId} className="mb-1.5 block text-sm font-medium text-slate-800">
-                Nama Kategori Aturan
+              <label
+                htmlFor={nameId}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Nama Aturan <span className="text-rose-600">*</span>
               </label>
               <input
-                ref={nameInputRef}
+                ref={mode === 'edit' ? firstInputRef : undefined}
                 id={nameId}
                 type="text"
                 value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
                 }}
-                placeholder="Format Kode Kavling Kawasan (SIER & PIER)"
-                aria-invalid={Boolean(errors.name)}
-                aria-describedby={errors.name ? `${nameId}-error` : undefined}
+                placeholder="Format Kode Kavling Baku"
                 className={cn(INPUT_BASE, errors.name ? INPUT_ERROR : INPUT_OK)}
               />
               {errors.name ? (
-                <p id={`${nameId}-error`} className="mt-1.5 text-xs text-rose-600">
-                  {errors.name}
-                </p>
+                <p className="mt-1 text-xs text-rose-600">{errors.name}</p>
               ) : null}
             </div>
 
-            {/* Target & Jenis */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="min-w-0">
-                <label htmlFor={targetId} className="mb-1.5 block text-sm font-medium text-slate-800">
-                  Target Tabel &amp; Kolom Skema
-                </label>
-                <div className="relative">
-                  <select
-                    id={targetId}
-                    value={target}
-                    onChange={(event) => setTarget(event.target.value as RuleTarget)}
-                    className={cn(
-                      INPUT_BASE,
-                      INPUT_OK,
-                      'appearance-none truncate pr-9 font-mono text-[13px] text-[#0F3D75]',
-                    )}
-                  >
-                    {RULE_TARGET_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                  <IconChevronDown className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-500" />
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <label htmlFor={kindId} className="mb-1.5 block text-sm font-medium text-slate-800">
-                  Jenis Validasi
-                </label>
-                <div className="relative">
-                  <select
-                    id={kindId}
-                    value={kind}
-                    onChange={(event) => handleKindChange(event.target.value as ValidationKind)}
-                    className={cn(INPUT_BASE, INPUT_OK, 'appearance-none truncate pr-9')}
-                  >
-                    {VALIDATION_KIND_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <IconChevronDown className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-slate-500" />
-                </div>
-              </div>
-            </div>
-
-            {/* Nilai baku / regex */}
             <div>
-              <label htmlFor={parameterId} className="mb-1.5 block text-sm font-medium text-slate-800">
-                Nilai Baku / Pola Regex
+              <label
+                htmlFor={targetId}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Target Skema / Kolom <span className="text-rose-600">*</span>
               </label>
               <input
-                id={parameterId}
+                id={targetId}
                 type="text"
-                value={parameter}
-                onChange={(event) => {
-                  setParameter(event.target.value);
-                  if (errors.parameter) setErrors((prev) => ({ ...prev, parameter: undefined }));
+                list="target-schema-suggestions"
+                value={targetSchema}
+                onChange={(e) => {
+                  setTargetSchema(e.target.value);
+                  if (errors.target_schema) {
+                    setErrors((p) => ({ ...p, target_schema: undefined }));
+                  }
                 }}
-                placeholder={PARAMETER_PLACEHOLDER[kind]}
-                spellCheck={false}
-                aria-invalid={Boolean(errors.parameter)}
-                aria-describedby={errors.parameter ? `${parameterId}-error` : `${parameterId}-hint`}
+                placeholder="master_lokasi.kode_kavling"
                 className={cn(
                   INPUT_BASE,
-                  errors.parameter ? INPUT_ERROR : INPUT_OK,
-                  'bg-slate-50 font-mono text-[13px]',
+                  'font-mono text-xs',
+                  errors.target_schema ? INPUT_ERROR : INPUT_OK,
                 )}
               />
-              {errors.parameter ? (
-                <p id={`${parameterId}-error`} className="mt-1.5 text-xs text-rose-600">
-                  {errors.parameter}
-                </p>
-              ) : (
-                <p id={`${parameterId}-hint`} className="mt-1.5 text-xs text-slate-500">
-                  {kind === 'REGEX_REFERENCE'
-                    ? 'Pola regex ditulis di awal; keterangan contoh di belakangnya boleh ditambahkan setelah spasi.'
-                    : kind === 'BLOCK_SENSITIVE'
-                      ? 'Aturan blokir kolom sensitif otomatis terkunci (Locked ON) setelah disimpan.'
-                      : 'Tuliskan parameter yang akan dibaca mesin validasi.'}
-                </p>
-              )}
+              <datalist id="target-schema-suggestions">
+                {RULE_TARGET_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+              {errors.target_schema ? (
+                <p className="mt-1 text-xs text-rose-600">{errors.target_schema}</p>
+              ) : null}
             </div>
 
-            {/* Tindakan */}
-            <fieldset>
-              <legend className="mb-2 block text-sm font-medium text-slate-800">
-                Tindakan Jika Tidak Sesuai
-              </legend>
-              <div className="space-y-2.5">
-                {RULE_ACTION_OPTIONS.map((option) => {
-                  const checked = action === option.value;
-                  return (
-                    <label
-                      key={option.value}
-                      className={cn(
-                        'flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm transition',
-                        checked
-                          ? 'border-[#0F3D75] bg-blue-50/40 font-medium text-slate-900 ring-1 ring-[#0F3D75]'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50',
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="rule-action"
-                        value={option.value}
-                        checked={checked}
-                        onChange={() => setAction(option.value)}
-                        className="h-4 w-4 shrink-0 accent-[#0F3D75]"
-                      />
-                      <span className="leading-snug">{option.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            {/* Keterangan */}
             <div>
-              <label htmlFor={guidanceId} className="mb-1.5 block text-sm font-medium text-slate-800">
-                Keterangan Panduan untuk PIC
+              <label
+                htmlFor={patternId}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Pola / Parameter Validasi <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id={patternId}
+                type="text"
+                value={pattern}
+                onChange={(e) => {
+                  setPattern(e.target.value);
+                  if (errors.pattern) {
+                    setErrors((p) => ({ ...p, pattern: undefined }));
+                  }
+                }}
+                placeholder={currentTypeOption?.placeholder ?? '^K-(0[1-9]|[1-9][0-9]+)$'}
+                className={cn(
+                  INPUT_BASE,
+                  'font-mono text-xs',
+                  errors.pattern ? INPUT_ERROR : INPUT_OK,
+                )}
+              />
+              {errors.pattern ? (
+                <p className="mt-1 text-xs text-rose-600">{errors.pattern}</p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor={descId}
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Deskripsi &amp; Panduan Operasional{' '}
+                <span className="text-rose-600">*</span>
               </label>
               <textarea
-                id={guidanceId}
-                value={guidance}
-                onChange={(event) => setGuidance(event.target.value)}
+                id={descId}
                 rows={3}
-                placeholder={GUIDANCE_PLACEHOLDER}
-                className={cn(INPUT_BASE, INPUT_OK, 'resize-y leading-relaxed')}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (errors.description) {
+                    setErrors((p) => ({ ...p, description: undefined }));
+                  }
+                }}
+                placeholder="Jelaskan kriteria validasi yang harus dipenuhi oleh PIC divisi..."
+                className={cn(
+                  INPUT_BASE,
+                  'resize-y leading-relaxed',
+                  errors.description ? INPUT_ERROR : INPUT_OK,
+                )}
               />
+              {errors.description ? (
+                <p className="mt-1 text-xs text-rose-600">{errors.description}</p>
+              ) : null}
             </div>
           </div>
 
-          {/* Footer */}
           <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-slate-500">
-              Ditetapkan oleh: <span className="font-semibold text-slate-800">{adminName}</span>{' '}
-              (Divisi IT)
+              Ditetapkan oleh:{' '}
+              <span className="font-semibold text-slate-800">{adminName}</span> (Divisi IT)
             </p>
             <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={onClose}
+                className={SECONDARY_BUTTON}
+              >
                 Batal
               </button>
-              <button type="submit" className={PRIMARY_BUTTON}>
-                Simpan Aturan ke Kamus Data
+              <button
+                type="submit"
+                disabled={submitting}
+                className={PRIMARY_BUTTON}
+              >
+                {submitting
+                  ? 'Menyimpan...'
+                  : mode === 'create'
+                    ? 'Simpan Aturan Baru'
+                    : 'Simpan Perubahan'}
               </button>
             </div>
           </div>
@@ -646,7 +679,9 @@ function GatewayPreviewPanel({
 
       <hr className="my-5 border-slate-200" />
 
-      <p className="mb-2.5 text-sm font-medium text-slate-600">Endpoint Aktif (Read-Only)</p>
+      <p className="mb-2.5 text-sm font-medium text-slate-600">
+        Endpoint Aktif (Read-Only)
+      </p>
       <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
         {GATEWAY_ORDER_TAB_KAMUS.map((id) => {
           const def = GATEWAY_ENDPOINTS[id];
@@ -665,7 +700,9 @@ function GatewayPreviewPanel({
                 aria-pressed={isSelected}
                 className={cn(
                   'flex min-w-0 flex-1 items-center gap-2 border-l-2 py-2.5 pl-3 text-left font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F3D75]/40',
-                  isSelected ? 'border-[#0F3D75] text-[#0F3D75]' : 'border-transparent text-slate-700',
+                  isSelected
+                    ? 'border-[#0F3D75] text-[#0F3D75]'
+                    : 'border-transparent text-slate-700',
                 )}
               >
                 <span className="shrink-0 font-semibold">{def.method}</span>
@@ -695,10 +732,17 @@ function GatewayPreviewPanel({
       </ul>
 
       <div className="mt-5 mb-2 flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-slate-600">Pratinjau Payload JSON Langsung</p>
-        <span className="shrink-0 font-mono text-xs text-slate-500">application/json</span>
+        <p className="text-sm font-medium text-slate-600">
+          Pratinjau Payload JSON Langsung
+        </p>
+        <span className="shrink-0 font-mono text-xs text-slate-500">
+          application/json
+        </span>
       </div>
-      <div className="mb-2 truncate rounded-lg bg-slate-100 px-3 py-1.5 font-mono text-[11px] text-slate-600" title={resolvedPath}>
+      <div
+        className="mb-2 truncate rounded-lg bg-slate-100 px-3 py-1.5 font-mono text-[11px] text-slate-600"
+        title={resolvedPath}
+      >
         <span className="font-semibold text-slate-800">GET</span> {resolvedPath}
       </div>
       <pre className="max-h-[420px] overflow-auto rounded-xl bg-slate-950 p-4 font-mono text-xs leading-relaxed text-slate-100">
@@ -730,71 +774,115 @@ function GatewayPreviewPanel({
 }
 
 /* ========================================================================== */
-/* LAYAR 1 — TAB ATURAN KAMUS DATA                                            */
+/* TAB KAMUS DATA DINAMIS                                                     */
 /* ========================================================================== */
 
 export interface KamusDataTabProps {
-  /** Profil dari GET /api/auth/me (nama dipakai di footer modal). */
   currentUser?: CurrentUser | null;
-  /** Aturan awal; default = 4 aturan baku dari types.ts. */
-  initialRules?: readonly ValidationRule[];
-  /** Dipanggil setiap daftar aturan berubah (opsional, untuk mengangkat state ke page). */
-  onRulesChange?: (rules: ValidationRule[]) => void;
-  /** Tombol cepat ke Tab 3 dengan endpoint yang sedang dipratinjau. */
   onOpenGatewayTab?: (endpointId: GatewayEndpointId) => void;
 }
 
 export default function KamusDataTab({
   currentUser = null,
-  initialRules,
-  onRulesChange,
   onOpenGatewayTab,
 }: KamusDataTabProps) {
-  const [rules, setRules] = useState<ValidationRule[]>(() =>
-    (initialRules ?? DEFAULT_VALIDATION_RULES).map((rule) => ({ ...rule })),
-  );
-  const [isModalOpen, setModalOpen] = useState(false);
+  const [rules, setRules] = useState<ValidationRuleDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [modalState, setModalState] = useState<{
+    mode: 'create' | 'edit';
+    rule?: ValidationRuleDTO | null;
+  } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const dismissToast = useCallback(() => setToast(null), []);
-  const closeModal = useCallback(() => setModalOpen(false), []);
 
+  const dismissToast = useCallback(() => setToast(null), []);
+  const closeModal = useCallback(() => setModalState(null), []);
+
+  const isItAdmin = currentUser?.role === 'IT_ADMIN';
   const adminName = currentUser?.full_name?.trim() || 'Administrator IT';
+
+  const showToast = useCallback(
+    (message: string, tone: ToastState['tone'] = 'success') => {
+      setToast({ id: Date.now(), message, tone });
+    },
+    [],
+  );
+
+  const fetchRules = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await getValidationRules();
+      setRules(data);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat konfigurasi Kamus Data dari server.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchRules();
+  }, [fetchRules]);
 
   const stats = useMemo(
     () => ({
       total: rules.length,
-      active: rules.filter((rule) => rule.enabled).length,
-      locked: rules.filter((rule) => rule.locked).length,
+      active: rules.filter((r) => r.is_active).length,
+      locked: rules.filter((r) => r.is_locked).length,
     }),
     [rules],
   );
 
-  const commitRules = (next: ValidationRule[]) => {
-    setRules(next);
-    onRulesChange?.(next);
+  const handleToggleActive = async (rule: ValidationRuleDTO) => {
+    if (!isItAdmin || rule.is_locked) return;
+    setTogglingId(rule.id);
+    try {
+      const updated = await updateValidationRule(rule.id, {
+        is_active: !rule.is_active,
+      });
+      setRules((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      showToast(
+        updated.is_active
+          ? `Aturan "${updated.name}" diaktifkan kembali di Validation Rules Engine.`
+          : `Aturan "${updated.name}" dinonaktifkan sementara (soft-delete).`,
+        updated.is_active ? 'success' : 'info',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengubah status aturan Kamus Data.',
+        'error',
+      );
+    } finally {
+      setTogglingId(null);
+    }
   };
 
-  const showToast = (message: string, tone: ToastState['tone'] = 'success') => {
-    setToast({ id: Date.now(), message, tone });
-  };
-
-  const handleToggle = (id: string) => {
-    const target = rules.find((rule) => rule.id === id);
-    if (!target || target.locked) return;
-    const nextEnabled = !target.enabled;
-    commitRules(rules.map((rule) => (rule.id === id ? { ...rule, enabled: nextEnabled } : rule)));
-    showToast(
-      nextEnabled
-        ? `Aturan "${target.name}" diaktifkan di Validation & Conflict Gate.`
-        : `Aturan "${target.name}" dimatikan sementara.`,
-      nextEnabled ? 'success' : 'info',
+  const handleModalSaved = (
+    saved: ValidationRuleDTO,
+    mode: 'create' | 'edit',
+  ) => {
+    setRules((prev) =>
+      mode === 'create'
+        ? [...prev, saved]
+        : prev.map((item) => (item.id === saved.id ? saved : item)),
     );
-  };
-
-  const handleAddRule = (rule: ValidationRule) => {
-    commitRules([...rules, rule]);
-    setModalOpen(false);
-    showToast(`Aturan "${rule.name}" tersimpan dan langsung diterapkan pada Validation & Conflict Gate.`);
+    setModalState(null);
+    showToast(
+      mode === 'create'
+        ? `Aturan "${saved.name}" (${saved.code}) berhasil ditambahkan.`
+        : `Aturan "${saved.name}" berhasil diperbarui dan langsung berlaku.`,
+      'success',
+    );
   };
 
   return (
@@ -808,116 +896,190 @@ export default function KamusDataTab({
                 Konfigurasi Kamus Data Standar (Validation Rules)
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Aturan baku yang dijalankan otomatis pada Validation &amp; Conflict Gate.
+                Aturan baku dinamis dari database yang dievaluasi pada validator impor Excel &amp; Gate.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className={cn(PRIMARY_BUTTON, 'shrink-0 self-start')}
-            >
-              <IconPlus className="h-4 w-4" />
-              Tambah Aturan Baku
-            </button>
+            {isItAdmin ? (
+              <button
+                type="button"
+                onClick={() => setModalState({ mode: 'create' })}
+                className={cn(PRIMARY_BUTTON, 'shrink-0 self-start')}
+              >
+                <IconPlus className="h-4 w-4" />
+                Tambah Aturan Baku
+              </button>
+            ) : (
+              <span className="shrink-0 self-start rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+                Mode Read-Only • Dikelola Divisi IT
+              </span>
+            )}
           </div>
 
+          {loadError ? (
+            <div className="mx-5 mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 sm:mx-6">
+              {loadError}
+            </div>
+          ) : null}
+
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] border-collapse text-left text-sm">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-y border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                  <th scope="col" className="w-[38%] px-5 py-3 font-medium sm:px-6">
+                  <th scope="col" className="px-5 py-3 font-medium sm:px-6">
                     Aturan &amp; Target Skema
                   </th>
                   <th scope="col" className="px-4 py-3 font-medium">
-                    Parameter Validasi
+                    Pola / Parameter
                   </th>
-                  <th scope="col" className="w-32 px-5 py-3 text-right font-medium sm:px-6">
+                  <th scope="col" className="w-28 px-4 py-3 font-medium">
                     Status
+                  </th>
+                  <th scope="col" className="w-40 px-5 py-3 text-right font-medium sm:px-6">
+                    Aksi
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {rules.map((rule) => {
-                  const actionLabel =
-                    RULE_ACTION_OPTIONS.find((option) => option.value === rule.action)?.shortLabel ?? '';
-                  return (
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="px-6 py-10 text-center text-sm text-slate-500"
+                    >
+                      Memuat aturan Kamus Data dari PostgreSQL...
+                    </td>
+                  </tr>
+                ) : rules.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="px-6 py-10 text-center text-sm text-slate-500"
+                    >
+                      Belum ada aturan Kamus Data terdaftar.
+                    </td>
+                  </tr>
+                ) : (
+                  rules.map((rule) => (
                     <tr
                       key={rule.id}
                       className={cn(
                         'align-top transition-colors',
-                        rule.locked ? 'bg-slate-50/80' : 'bg-white hover:bg-slate-50/50',
-                        !rule.enabled && !rule.locked && 'opacity-70',
+                        rule.is_locked
+                          ? 'bg-slate-50/80'
+                          : 'bg-white hover:bg-slate-50/50',
+                        !rule.is_active && !rule.is_locked && 'opacity-70',
                       )}
                     >
                       <td className="px-5 py-4 sm:px-6">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-900">{rule.name}</span>
-                          {rule.isCustom ? (
-                            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#0F3D75] ring-1 ring-inset ring-blue-200">
-                              Baru
-                            </span>
-                          ) : null}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900">
+                            {rule.name}
+                          </span>
                         </div>
+                        <p className="mt-0.5 font-mono text-[11px] font-semibold text-slate-500">
+                          {rule.code} &bull; {rule.rule_type}
+                        </p>
                         <p
                           className={cn(
                             'mt-1 font-mono text-xs break-all',
-                            rule.target === 'Sistem Global' ? 'text-slate-500' : 'text-[#0F3D75]',
+                            rule.target_schema === 'Sistem Global'
+                              ? 'text-slate-500'
+                              : 'text-[#0F3D75]',
                           )}
                         >
-                          {rule.target}
+                          {rule.target_schema}
                         </p>
                       </td>
                       <td className="px-4 py-4">
-                        <p
-                          className={cn(
-                            'leading-relaxed text-slate-700 break-words',
-                            rule.kind === 'REGEX_REFERENCE' && 'font-mono text-xs',
-                          )}
-                        >
-                          {rule.parameter}
+                        <p className="font-mono text-xs font-medium text-slate-800 break-all">
+                          {rule.pattern}
                         </p>
-                        {rule.isCustom ? (
-                          <div className="mt-2 space-y-1">
-                            <span
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500 break-words">
+                          {rule.description}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap">
+                        {rule.is_locked ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200"
+                            title="Aturan sistem terkunci dan tidak dapat dimatikan"
+                          >
+                            <IconLock className="h-3 w-3" />
+                            Terkunci
+                          </span>
+                        ) : rule.is_active ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Aktif
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                            Nonaktif
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-right whitespace-nowrap sm:px-6">
+                        {!isItAdmin ? (
+                          <span className="text-xs text-slate-400">Read-Only</span>
+                        ) : rule.is_locked ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+                            <IconLock className="h-3.5 w-3.5" />
+                            Sistem
+                          </span>
+                        ) : (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setModalState({ mode: 'edit', rule })
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-[#0F3D75] transition hover:bg-blue-100"
+                            >
+                              <IconEdit className="h-3 w-3" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={togglingId === rule.id}
+                              onClick={() => void handleToggleActive(rule)}
                               className={cn(
-                                'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset',
-                                rule.action === 'AUTO_REJECT'
-                                  ? 'bg-rose-50 text-rose-700 ring-rose-200'
-                                  : 'bg-amber-50 text-amber-800 ring-amber-200',
+                                'inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50',
+                                rule.is_active
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                  : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
                               )}
                             >
-                              <IconWarning className="h-3 w-3" />
-                              {actionLabel}
-                            </span>
-                            {rule.guidance ? (
-                              <p className="line-clamp-2 text-xs text-slate-500" title={rule.guidance}>
-                                {rule.guidance}
-                              </p>
-                            ) : null}
+                              {togglingId === rule.id
+                                ? '...'
+                                : rule.is_active
+                                  ? 'Nonaktifkan'
+                                  : 'Aktifkan'}
+                            </button>
                           </div>
-                        ) : null}
-                      </td>
-                      <td className="px-5 py-4 text-right sm:px-6">
-                        <RuleStatusControl rule={rule} onToggle={handleToggle} />
+                        )}
                       </td>
                     </tr>
-                  );
-                })}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 bg-slate-50/60 px-5 py-3 text-xs text-slate-500 sm:px-6">
             <span>
-              <span className="font-semibold text-slate-700">{stats.total}</span> aturan terdaftar
+              <span className="font-semibold text-slate-700">{stats.total}</span>{' '}
+              aturan terdaftar
             </span>
             <span className="inline-flex items-center gap-1">
               <IconCheckCircle className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="font-semibold text-slate-700">{stats.active}</span> aktif
+              <span className="font-semibold text-slate-700">{stats.active}</span>{' '}
+              aktif
             </span>
             <span className="inline-flex items-center gap-1">
               <IconLock className="h-3.5 w-3.5 text-slate-400" />
-              <span className="font-semibold text-slate-700">{stats.locked}</span> terkunci
+              <span className="font-semibold text-slate-700">{stats.locked}</span>{' '}
+              terkunci
             </span>
           </div>
         </section>
@@ -928,12 +1090,13 @@ export default function KamusDataTab({
         </div>
       </div>
 
-      {isModalOpen ? (
-        <AddRuleModal
+      {modalState ? (
+        <RuleFormModal
+          mode={modalState.mode}
+          initialRule={modalState.rule}
           adminName={adminName}
-          existingNames={rules.map((rule) => rule.name)}
           onClose={closeModal}
-          onSubmit={handleAddRule}
+          onSaved={handleModalSaved}
         />
       ) : null}
 

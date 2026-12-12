@@ -1,4 +1,9 @@
 import * as XLSX from "xlsx";
+import {
+  compileSafeRegex,
+  DEFAULT_KAVLING_PATTERN,
+  DEFAULT_TENANT_PREFIX_PATTERN,
+} from "@/lib/validation-rules";
 import type { Division, TenantDTO } from "@/types/api";
 import type {
   ConflictPeer,
@@ -9,7 +14,12 @@ import type {
 } from "@/types/frontend";
 
 const FREE_SUFFIX_REGEX = /\b(Cabang|Branch|Unit|Pusat)\b/gi;
-const KAVLING_FORMAT_REGEX = /^(K-(0[1-9]|[1-9][0-9])|SIER-[A-Z0-9-]+)$/i;
+const DEFAULT_KAVLING_REGEX = new RegExp(DEFAULT_KAVLING_PATTERN, "i");
+const SIER_KAVLING_PREFIX_REGEX = /^SIER-[A-Z0-9-]+$/i;
+const DEFAULT_TENANT_PREFIX_REGEX = new RegExp(
+  DEFAULT_TENANT_PREFIX_PATTERN,
+  "i"
+);
 const PROHIBITED_COLUMN_KEYWORDS = [
   "keuangan",
   "finance",
@@ -219,13 +229,31 @@ export function validateStagingRows(
   tenants: TenantDTO[],
   rules?: KamusDataRule[]
 ): ValidatedStagingRow[] {
-  const isRuleActive = (id: string) =>
-    rules ? (rules.find((r) => r.id === id)?.is_active ?? true) : true;
+  const findRule = (ids: string[]) =>
+    rules?.find((r) => ids.includes(r.id));
+  const isRuleActive = (ids: string[]) => findRule(ids)?.is_active ?? true;
 
-  const checkPtRule = isRuleActive("RULE-PT-01");
-  const checkSuffixRule = isRuleActive("RULE-SFX-01");
-  const checkKavlingRule = isRuleActive("RULE-KAV-01");
-  const checkDupConflictRule = isRuleActive("RULE-DUP-01");
+  const ptRule = findRule(["TENANT_PREFIX", "RULE-PT-01"]);
+  const kavlingRule = findRule(["KAVLING_FORMAT", "RULE-KAV-01"]);
+
+  const checkPtRule = ptRule ? ptRule.is_active : true;
+  const checkSuffixRule = isRuleActive(["RULE-SFX-01"]);
+  const checkKavlingRule = kavlingRule ? kavlingRule.is_active : true;
+  const checkDupConflictRule = isRuleActive(["NIB_DUPLICATE", "RULE-DUP-01"]);
+
+  const tenantPrefixRegex = compileSafeRegex(
+    ptRule?.nilai_baku,
+    DEFAULT_TENANT_PREFIX_REGEX
+  );
+  const kavlingPatternRaw = kavlingRule?.nilai_baku
+    ?.replace(/^Regex:\s*/i, "")
+    .replace(/\s*\(.*\)$/, "")
+    .trim();
+  const kavlingFormatRegex = compileSafeRegex(
+    kavlingPatternRaw,
+    DEFAULT_KAVLING_REGEX
+  );
+  const kavlingPatternLabel = kavlingPatternRaw || DEFAULT_KAVLING_PATTERN;
 
   // Group rows by canonical company name
   const grouped = new Map<string, RawDivisionRow[]>();
@@ -263,11 +291,15 @@ export function validateStagingRows(
 
     const issues: ValidationIssue[] = [];
 
-    if (checkPtRule && missingPt) {
+    const rawTrimmed = row.namaTenant.trim();
+    const isMissingPrefix =
+      checkPtRule && (missingPt || !tenantPrefixRegex.test(rawTrimmed));
+
+    if (isMissingPrefix) {
       issues.push({
         type: "MISSING_PT_PREFIX",
         severity: "warning",
-        message: `Tanpa awalan badan usaha "PT": "${row.namaTenant}" -> disarankan "${standardName}".`,
+        message: `Tanpa awalan badan usaha baku: "${row.namaTenant}" -> disarankan "${standardName}".`,
       });
     }
 
@@ -279,11 +311,15 @@ export function validateStagingRows(
       });
     }
 
-    if (checkKavlingRule && !KAVLING_FORMAT_REGEX.test(row.kodeKavling)) {
+    if (
+      checkKavlingRule &&
+      !kavlingFormatRegex.test(row.kodeKavling.trim()) &&
+      !SIER_KAVLING_PREFIX_REGEX.test(row.kodeKavling.trim())
+    ) {
       issues.push({
         type: "INVALID_KAVLING_FORMAT",
         severity: "error",
-        message: `Format kode kavling "${row.kodeKavling}" tidak sesuai pola baku K-XX (K-01 s.d. K-99).`,
+        message: `Format kode kavling "${row.kodeKavling}" tidak sesuai pola baku (${kavlingPatternLabel}).`,
       });
     }
 

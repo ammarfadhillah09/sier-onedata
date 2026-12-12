@@ -22,6 +22,7 @@ import type {
   UtilityRecordDTO,
   UtilityType,
   ValidationGateDTO,
+  ValidationRuleDTO,
 } from "@/types/api";
 import type {
   DashboardStats,
@@ -183,6 +184,23 @@ interface DataContextValue {
 
 const DataContext = createContext<DataContextValue | undefined>(undefined);
 
+function mapDbRulesToKamusRules(
+  dbRules: ValidationRuleDTO[]
+): KamusDataRule[] {
+  if (dbRules.length === 0) return SYSTEM_KAMUS_RULES;
+  return dbRules.map((r) => ({
+    id: r.code,
+    kategori_aturan: r.name,
+    target_skema: r.target_schema,
+    nilai_baku: r.pattern,
+    keterangan: r.description,
+    is_active: r.is_active,
+    is_locked: r.is_locked,
+    updated_by: "Divisi IT",
+    updated_at: r.updated_at,
+  }));
+}
+
 export function DataProvider({ children }: { children: React.ReactNode }) {
   const { user, isReady } = useAuth();
 
@@ -202,7 +220,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      const [t, l, u, a, v, usr] = await Promise.all([
+      const [t, l, u, a, v, usr, dbRules] = await Promise.all([
         dataService.getTenants(),
         dataService.getLocations(),
         dataService.getUtilities(),
@@ -211,6 +229,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         activeUser.role === "IT_ADMIN"
           ? dataService.getUsers()
           : Promise.resolve<UserDTO[]>([]),
+        dataService.getValidationRules().catch(() => [] as ValidationRuleDTO[]),
       ]);
       setTenants(t);
       setLocations(l);
@@ -218,6 +237,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       setAuditLogs(a);
       setValidations(v);
       setUsers(usr);
+      if (dbRules.length > 0) {
+        setKamusRules(mapDbRulesToKamusRules(dbRules));
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -247,8 +269,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       user.role === "IT_ADMIN"
         ? dataService.getUsers()
         : Promise.resolve<UserDTO[]>([]),
+      dataService.getValidationRules().catch(() => [] as ValidationRuleDTO[]),
     ])
-      .then(([t, l, u, a, v, usr]) => {
+      .then(([t, l, u, a, v, usr, dbRules]) => {
         if (!active) return;
         setTenants(t);
         setLocations(l);
@@ -256,6 +279,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         setAuditLogs(a);
         setValidations(v);
         setUsers(usr);
+        if (dbRules.length > 0) {
+          setKamusRules(mapDbRulesToKamusRules(dbRules));
+        }
         setError(null);
       })
       .catch((err) => {

@@ -15,6 +15,7 @@ import {
 } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { generateAuditHmac, verifyAuditHmac } from "../src/lib/audit";
+import { DEFAULT_VALIDATION_RULE_SEEDS } from "../src/lib/validation-rules";
 
 // Ensure root .env is loaded deterministically before reading connection & HMAC secrets
 const __filename = fileURLToPath(import.meta.url);
@@ -998,6 +999,7 @@ async function main() {
     utilityRecordCount,
     validationGateCount,
     auditLogCount,
+    validationRuleCount,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.tenant.count(),
@@ -1007,6 +1009,24 @@ async function main() {
     prisma.utilityRecord.count(),
     prisma.validationGate.count(),
     prisma.auditLog.count(),
+    (async () => {
+      for (const rule of DEFAULT_VALIDATION_RULE_SEEDS) {
+        await prisma.validationRule.upsert({
+          where: { code: rule.code },
+          update: {
+            name: rule.name,
+            target_schema: rule.target_schema,
+            rule_type: rule.rule_type,
+            pattern: rule.pattern,
+            description: rule.description,
+            is_active: rule.is_active,
+            is_locked: rule.is_locked,
+          },
+          create: rule,
+        });
+      }
+      return prisma.validationRule.count();
+    })(),
   ]);
 
   console.log("SIER-OneData pre-demo seed completed successfully:");
@@ -1017,6 +1037,7 @@ async function main() {
   console.log(`- code_mappings: ${codeMappingCount} (T-0x, AST-0x, UT-0x)`);
   console.log(`- utility_records: ${utilityRecordCount}`);
   console.log(`- validation_gates: ${validationGateCount} (VG-2026-001..004)`);
+  console.log(`- validation_rules: ${validationRuleCount}`);
   console.log(
     `- audit_logs: ${auditLogCount} (${auditLogCount}/${auditLogCount} round-trip HMAC-SHA256 verified VALID)`
   );

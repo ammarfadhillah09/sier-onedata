@@ -7,6 +7,7 @@ import type {
   User,
   UtilityRecord,
   ValidationGate,
+  ValidationRule,
 } from "@prisma/client";
 import { verifyAuditHmac } from "@/lib/audit";
 import type {
@@ -27,6 +28,8 @@ import type {
   UtilityRecordDTO,
   UtilityType,
   ValidationGateDTO,
+  ValidationRuleDTO,
+  ValidationRuleType,
   ValidationStatus,
 } from "@/types/api";
 
@@ -349,5 +352,21 @@ export function toAuditLogDTO(
           role: a.actor.role as Role,
         }
       : undefined,
+  };
+}
+
+export function toValidationRuleDTO(r: ValidationRule): ValidationRuleDTO {
+  return {
+    id: r.id,
+    code: r.code,
+    name: r.name,
+    target_schema: r.target_schema,
+    rule_type: r.rule_type as ValidationRuleType,
+    pattern: r.pattern,
+    description: r.description,
+    is_active: r.is_active,
+    is_locked: r.is_locked,
+    created_at: r.created_at.toISOString(),
+    updated_at: r.updated_at.toISOString(),
   };
 }

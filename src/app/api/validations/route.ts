@@ -11,6 +11,11 @@ import {
 import prisma, { BULK_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
+import {
+  compileSafeRegex,
+  DEFAULT_KAVLING_PATTERN,
+  DEFAULT_TENANT_PREFIX_PATTERN,
+} from "@/lib/validation-rules";
 import type { ApiResponse, ValidationGateDTO } from "@/types/api";
 import type { ValidatedStagingRow } from "@/types/frontend";
 
@@ -109,12 +114,13 @@ export async function POST(req: NextRequest) {
             byKey.set(r.canonicalKey, list);
           }
 
-          // Prefetch master data & active occupancies once to avoid N+1 round-trips in batch loop
+          // Prefetch master data, active occupancies, and active validation rules once to avoid N+1 round-trips
           const [
             existingTenants,
             existingLocations,
             existingCodeMappings,
             existingActiveOccupancies,
+            activeValidationRules,
           ] = await Promise.all([
             tx.tenant.findMany(),
             tx.location.findMany(),
@@ -127,7 +133,25 @@ export async function POST(req: NextRequest) {
                 },
               },
             }),
+            tx.validationRule.findMany({
+              where: { is_active: true },
+            }),
           ]);
+
+          const activeRulesByCode = new Map(
+            activeValidationRules.map((r) => [r.code, r])
+          );
+          const kavlingRule = activeRulesByCode.get("KAVLING_FORMAT");
+          const tenantPrefixRule = activeRulesByCode.get("TENANT_PREFIX");
+          const dynamicKavlingRegex = compileSafeRegex(
+            kavlingRule?.pattern,
+            new RegExp(DEFAULT_KAVLING_PATTERN, "i")
+          );
+          const dynamicTenantPrefixRegex = compileSafeRegex(
+            tenantPrefixRule?.pattern,
+            new RegExp(DEFAULT_TENANT_PREFIX_PATTERN, "i")
+          );
+          const sierFallbackKavlingRegex = /^SIER-[A-Z0-9-]+$/i;
 
           let tenantCounter = existingTenants.length;
           const tenantsByCode = new Map<string, (typeof existingTenants)[number]>();
@@ -202,6 +226,7 @@ export async function POST(req: NextRequest) {
             [];
 
           let multiTenantQueued = 0;
+          let formatMismatchQueued = 0;
 
           for (const [, groupRows] of byKey.entries()) {
             const first = groupRows[0];
@@ -209,6 +234,50 @@ export async function POST(req: NextRequest) {
               first.isNormalized ? first.normalizedName : first.suggestedName
             ).trim();
             const kavCode = first.resolvedKavling.trim().toUpperCase();
+
+            // Dynamic rule check from validation_rules (TENANT_PREFIX & KAVLING_FORMAT)
+            if (tenantPrefixRule && !dynamicTenantPrefixRegex.test(standardName)) {
+              formatMismatchQueued += groupRows.length;
+              validationGatesToCreate.push({
+                submitted_by: auth.user.id,
+                source_division: auth.user.role as Role,
+                payload_json: {
+                  sier_tenant_code: first.suggestedTenantCode,
+                  legal_name: standardName,
+                  sier_kavling_code: kavCode || first.resolvedKavling,
+                  rule_code: "TENANT_PREFIX",
+                  expected_pattern: tenantPrefixRule.pattern,
+                } as unknown as Prisma.InputJsonObject,
+                conflict_type: ConflictType.FORMAT_MISMATCH,
+                conflict_detail: `Nama tenant "${standardName}" tidak memenuhi aturan Kamus Data TENANT_PREFIX (${tenantPrefixRule.pattern}).`,
+                status: ValidationStatus.PENDING,
+              });
+              continue;
+            }
+
+            if (
+              kavlingRule &&
+              kavCode &&
+              !dynamicKavlingRegex.test(kavCode) &&
+              !sierFallbackKavlingRegex.test(kavCode)
+            ) {
+              formatMismatchQueued += groupRows.length;
+              validationGatesToCreate.push({
+                submitted_by: auth.user.id,
+                source_division: auth.user.role as Role,
+                payload_json: {
+                  sier_tenant_code: first.suggestedTenantCode,
+                  legal_name: standardName,
+                  sier_kavling_code: kavCode,
+                  rule_code: "KAVLING_FORMAT",
+                  expected_pattern: kavlingRule.pattern,
+                } as unknown as Prisma.InputJsonObject,
+                conflict_type: ConflictType.FORMAT_MISMATCH,
+                conflict_detail: `Kode kavling "${kavCode}" tidak memenuhi aturan Kamus Data KAVLING_FORMAT (${kavlingRule.pattern}).`,
+                status: ValidationStatus.PENDING,
+              });
+              continue;
+            }
 
             let tenant =
               (first.suggestedTenantCode
@@ -449,22 +518,27 @@ export async function POST(req: NextRequest) {
             entity_id: `BATCH-${new Date().toISOString().slice(0, 10)}`,
             before_json: {
               total_baris_staging: rows.length,
-              konflik_ditahan: conflictRows.length + multiTenantQueued,
+              konflik_ditahan:
+                conflictRows.length + multiTenantQueued + formatMismatchQueued,
             },
             after_json: {
-              baris_valid_disimpan: validRows.length,
+              baris_valid_disimpan: validRows.length - formatMismatchQueued,
               entitas_induk_terkonsolidasi: byKey.size,
               multi_tenant_pending: multiTenantQueued,
+              format_mismatch_pending: formatMismatchQueued,
               status:
-                conflictRows.length === 0 && multiTenantQueued === 0
+                conflictRows.length === 0 &&
+                multiTenantQueued === 0 &&
+                formatMismatchQueued === 0
                   ? "ALL_CLEAN_SSOT"
                   : "PARTIAL_COMMIT",
             },
           });
 
           return {
-            committedCount: validRows.length,
-            skippedConflicts: conflictRows.length + multiTenantQueued,
+            committedCount: validRows.length - formatMismatchQueued,
+            skippedConflicts:
+              conflictRows.length + multiTenantQueued + formatMismatchQueued,
           };
         },
         BULK_TX_OPTIONS
