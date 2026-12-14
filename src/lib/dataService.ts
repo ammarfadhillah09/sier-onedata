@@ -175,6 +175,24 @@ export function reviewValidation(
   });
 }
 
+export function bulkApproveAssetValidations(
+  ids: string[],
+  note?: string
+): Promise<{
+  approvedCount: number;
+  skippedCount: number;
+  approvedIds: string[];
+}> {
+  return apiFetch<{
+    approvedCount: number;
+    skippedCount: number;
+    approvedIds: string[];
+  }>("/api/validations/bulk-approve", {
+    method: "POST",
+    body: JSON.stringify({ ids, note }),
+  });
+}
+
 // --- Audit Logs ---
 
 export function getAuditLogs(): Promise<AuditLogDTO[]> {

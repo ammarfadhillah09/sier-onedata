@@ -8,6 +8,11 @@ import {
   UtilityType,
 } from "@prisma/client";
 import { canonicalizeCompanyName } from "@/lib/validationEngine";
+import {
+  buildDefaultUtilityRecordInput,
+  isExcelRowActive,
+  isUtilityDivisionRow,
+} from "@/lib/utility-defaults";
 import type { OccupancyRole } from "@/types/api";
 
 export interface ValidationPromotionSummary {
@@ -99,8 +104,13 @@ export async function promoteApprovedValidation(
     resolvedKavling?: string;
     contractNumber?: string;
     occupancyRole?: OccupancyRole;
+    approverRole?: Role;
   }
 ): Promise<ValidationPromotionSummary> {
+  const canCreateTenant =
+    !options?.approverRole || options.approverRole === Role.BISNIS;
+  const canCreateLocation =
+    !options?.approverRole || options.approverRole === Role.ASET;
   const payload =
     gate.payload_json &&
     typeof gate.payload_json === "object" &&
@@ -171,11 +181,15 @@ export async function promoteApprovedValidation(
     });
   }
 
-  if (!tenant && (standardName || rawTenantCode)) {
+  if (!tenant && canCreateTenant && (standardName || rawTenantCode)) {
     const code =
       rawTenantCode && !rawTenantCode.toUpperCase().includes("NEW")
         ? rawTenantCode.toUpperCase()
         : await generateNextTenantCode(tx);
+
+    const isActiveRow = isExcelRowActive(
+      readString(payload, ["row_status", "status"])
+    );
 
     tenant = await tx.tenant.create({
       data: {
@@ -183,7 +197,7 @@ export async function promoteApprovedValidation(
         legal_name: standardName ?? code,
         nib_npwp: nibNpwp ?? null,
         industry_sector: industrySector,
-        status: TenantStatus.ACTIVE,
+        status: isActiveRow ? TenantStatus.ACTIVE : TenantStatus.INACTIVE,
       },
     });
   }
@@ -278,7 +292,7 @@ export async function promoteApprovedValidation(
           where: { sier_kavling_code: resolvedKavling! },
         });
 
-    if (!existingLoc && resolvedKavling) {
+    if (!existingLoc && canCreateLocation && resolvedKavling) {
       const createdLoc = await tx.location.create({
         data: {
           sier_kavling_code: resolvedKavling,
@@ -413,6 +427,50 @@ export async function promoteApprovedValidation(
       },
     });
     utilityMeter = savedUtility.meter_number;
+  } else if (tenant && resolvedLocationId) {
+    const utilPeer = rawPeers.find((p) =>
+      isUtilityDivisionRow(
+        typeof p.divisi === "string" ? p.divisi : null,
+        typeof p.kodeLokal === "string" ? p.kodeLokal : null
+      )
+    );
+    const utilPeerLocalCode =
+      typeof utilPeer?.kodeLokal === "string"
+        ? utilPeer.kodeLokal.trim()
+        : undefined;
+    const existingUtilMapping = await tx.codeMapping.findFirst({
+      where: { tenant_id: tenant.id, division: Division.UTILITAS },
+      select: { local_code: true },
+    });
+    const isUtilContext =
+      isUtilityDivisionRow(gate.source_division, localCode) ||
+      Boolean(utilPeer) ||
+      Boolean(existingUtilMapping);
+
+    if (isUtilContext) {
+      const candidate = buildDefaultUtilityRecordInput({
+        tenantId: tenant.id,
+        locationId: resolvedLocationId,
+        localCode:
+          existingUtilMapping?.local_code ?? utilPeerLocalCode ?? localCode,
+        tenantCode: tenant.sier_tenant_code,
+        kavlingCode: updatedKavlingCode,
+        status: readString(payload, ["row_status", "status"]),
+      });
+      const existingUtil = await tx.utilityRecord.findFirst({
+        where: {
+          OR: [
+            { tenant_id: tenant.id, location_id: resolvedLocationId },
+            { meter_number: candidate.meter_number },
+          ],
+        },
+        select: { id: true },
+      });
+      if (!existingUtil) {
+        await tx.utilityRecord.create({ data: candidate });
+        utilityMeter = candidate.meter_number;
+      }
+    }
   }
 
   return {

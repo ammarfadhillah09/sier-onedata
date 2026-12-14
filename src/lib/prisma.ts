@@ -25,4 +25,14 @@ if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;
 }
 
+export const DEFAULT_TX_OPTIONS = {
+  maxWait: 5_000,
+  timeout: 15_000,
+};
+
+export const BULK_TX_OPTIONS = {
+  maxWait: 10_000,
+  timeout: 55_000,
+};
+
 export default prisma;

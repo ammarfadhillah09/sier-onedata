@@ -167,6 +167,14 @@ interface DataContextValue {
       resolutionNote?: string;
     }
   ) => Promise<void>;
+  bulkApproveAssetValidations: (
+    ids: string[],
+    note?: string
+  ) => Promise<{
+    approvedCount: number;
+    skippedCount: number;
+    approvedIds: string[];
+  }>;
   addUserAccount: (input: {
     email: string;
     full_name: string;
@@ -422,6 +430,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [refreshAll]
   );
 
+  const bulkApproveAssetValidations = useCallback(
+    async (ids: string[], note?: string) => {
+      const res = await dataService.bulkApproveAssetValidations(ids, note);
+      await refreshAll();
+      return res;
+    },
+    [refreshAll]
+  );
+
   const addUserAccount = useCallback(
     async (input: {
       email: string;
@@ -614,6 +631,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         commitStagingToMaster,
         reviewValidationGate,
         resolveMultiTenantConflict,
+        bulkApproveAssetValidations,
         addUserAccount,
         performPicHandover,
         toggleUserStatus,

@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OccupancyStatus, ValidationStatus } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import {
+  Division,
+  OccupancyStatus,
+  Role as PrismaRole,
+  ValidationStatus,
+} from "@prisma/client";
+import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
 import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
+import {
+  buildDefaultUtilityRecordInput,
+  isUtilityDivisionRow,
+} from "@/lib/utility-defaults";
 import {
   promoteApprovedValidation,
   type ValidationPromotionSummary,
@@ -15,6 +24,8 @@ import type {
   Role as ApiRole,
   ValidationGateDTO,
 } from "@/types/api";
+
+export const maxDuration = 60;
 
 function readPayloadStr(
   payload: Record<string, unknown>,
@@ -236,6 +247,44 @@ export async function PATCH(
           data: { occupancy_status: OccupancyStatus.OCCUPIED },
         });
 
+        // Idempotent UtilityRecord creation if the approved ticket involves Divisi Utilitas
+        let autoCreatedUtilityMeter: string | null = null;
+        const payloadLocalCode = readPayloadStr(payload, [
+          "utility_local_code",
+          "local_code",
+          "kode_lokal",
+        ]);
+        const existingUtilMapping = await tx.codeMapping.findFirst({
+          where: { tenant_id: tenant.id, division: Division.UTILITAS },
+          select: { local_code: true },
+        });
+        if (
+          isUtilityDivisionRow(existing.source_division, payloadLocalCode) ||
+          Boolean(existingUtilMapping)
+        ) {
+          const candidate = buildDefaultUtilityRecordInput({
+            tenantId: tenant.id,
+            locationId: location.id,
+            localCode: existingUtilMapping?.local_code ?? payloadLocalCode,
+            tenantCode: tenant.sier_tenant_code,
+            kavlingCode: location.sier_kavling_code,
+            status: readPayloadStr(payload, ["row_status", "status"]),
+          });
+          const existingUtil = await tx.utilityRecord.findFirst({
+            where: {
+              OR: [
+                { tenant_id: tenant.id, location_id: location.id },
+                { meter_number: candidate.meter_number },
+              ],
+            },
+            select: { id: true },
+          });
+          if (!existingUtil) {
+            await tx.utilityRecord.create({ data: candidate });
+            autoCreatedUtilityMeter = candidate.meter_number;
+          }
+        }
+
         const next = await tx.validationGate.update({
           where: { id },
           data: {
@@ -272,6 +321,9 @@ export async function PATCH(
             occupancyRole: "CO_TENANT",
             contractNumber,
             resolutionNote,
+            ...(autoCreatedUtilityMeter
+              ? { auto_created_utility_meter: autoCreatedUtilityMeter }
+              : {}),
           },
         });
 
@@ -288,6 +340,7 @@ export async function PATCH(
         promoted = await promoteApprovedValidation(tx, existing, {
           resolvedKavling: body.resolved_kavling,
           contractNumber: body.contractNumber,
+          approverRole: auth.user.role as PrismaRole,
         });
       }
 
@@ -326,7 +379,7 @@ export async function PATCH(
       });
 
       return { kind: "ok" as const, updated: next };
-    });
+    }, DEFAULT_TX_OPTIONS);
 
     if (outcome.kind === "not_found") {
       return NextResponse.json<ApiResponse<null>>(

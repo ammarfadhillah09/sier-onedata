@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { BisnisImportModal } from "@/components/bisnis/BisnisImportModal";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
@@ -28,6 +28,10 @@ interface PeerRecord {
   kodeKavling?: string;
 }
 
+function formatFallbackGateId(id: string): string {
+  return `GATE-${id.slice(-4).toUpperCase()}`;
+}
+
 function getGatePayloadString(
   payload: Record<string, unknown>,
   keys: string[],
@@ -53,6 +57,7 @@ export function BisnisValidationGateView() {
     commitStagingToMaster,
     reviewValidationGate,
     resolveMultiTenantConflict,
+    bulkApproveAssetValidations,
   } = useData();
 
   const [activeTab, setActiveTab] = useState<GateTab>("ALL");
@@ -68,6 +73,8 @@ export function BisnisValidationGateView() {
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
+  const [bulkApproving, setBulkApproving] = useState(false);
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
 
   // Per-gate controlled inputs for MULTI_TENANT_KAVLING resolution
   const [contractInputs, setContractInputs] = useState<Record<string, string>>(
@@ -81,10 +88,42 @@ export function BisnisValidationGateView() {
   const canResolveNameStaging = user?.role === "BISNIS";
   const canResolveKavlingStaging = user?.role === "ASET";
 
+  const gateTicketIdMap = useMemo(() => {
+    const sorted = [...validations].sort((a, b) => {
+      const tDiff =
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+    });
+    const map = new Map<string, string>();
+    sorted.forEach((v, idx) => {
+      map.set(v.id, `GATE-${String(idx + 1).padStart(3, "0")}`);
+    });
+    return map;
+  }, [validations]);
+
   const pendingGates = useMemo(
     () => validations.filter((v) => v.status === "PENDING"),
     [validations]
   );
+
+  const eligibleAssetGates = useMemo(
+    () =>
+      user?.role === "ASET"
+        ? pendingGates.filter((v) => v.conflict_type === "DOUBLE_KAVLING")
+        : [],
+    [user?.role, pendingGates]
+  );
+
+  useEffect(() => {
+    if (!bulkConfirmOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !bulkApproving) {
+        setBulkConfirmOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bulkConfirmOpen, bulkApproving]);
 
   const reviewedGates = useMemo(
     () => validations.filter((v) => v.status !== "PENDING"),
@@ -298,6 +337,33 @@ export function BisnisValidationGateView() {
     }
   };
 
+  const handleBulkApproveAsset = async () => {
+    if (eligibleAssetGates.length === 0) return;
+    setBulkApproving(true);
+    setBanner(null);
+    try {
+      const res = await bulkApproveAssetValidations(
+        eligibleAssetGates.map((g) => g.id)
+      );
+      setBulkConfirmOpen(false);
+      setBanner({
+        type: "success",
+        text: `Berhasil mengesahkan ${res.approvedCount} antrean konflik kavling secara massal dan dicatat permanen di Audit Log.`,
+      });
+    } catch (err) {
+      setBulkConfirmOpen(false);
+      setBanner({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengesahkan antrean konflik kavling secara massal.",
+      });
+    } finally {
+      setBulkApproving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Page Header */}
@@ -363,41 +429,58 @@ export function BisnisValidationGateView() {
         </div>
       )}
 
-      {/* 3 Underline Filter Tabs */}
-      <div className="flex gap-3 overflow-x-auto whitespace-nowrap border-b border-[#E2E8F0] [&>button]:shrink-0">
-        <button
-          type="button"
-          onClick={() => setActiveTab("ALL")}
-          className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
-            activeTab === "ALL"
-              ? "border-[#0F3D68] text-[#0F3D68]"
-              : "border-transparent text-[#64748B] hover:text-[#0F172A]"
-          }`}
-        >
-          Semua Anomali ({counts.all})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("NAME_NORM")}
-          className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
-            activeTab === "NAME_NORM"
-              ? "border-[#0F3D68] text-[#0F3D68]"
-              : "border-transparent text-[#64748B] hover:text-[#0F172A]"
-          }`}
-        >
-          Normalisasi Nama Tenant ({counts.nameNorm})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("KAVLING_CONFLICT")}
-          className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
-            activeTab === "KAVLING_CONFLICT"
-              ? "border-[#0F3D68] text-[#0F3D68]"
-              : "border-transparent text-[#64748B] hover:text-[#0F172A]"
-          }`}
-        >
-          Konflik / Multi-Tenant Kavling ({counts.kavling})
-        </button>
+      {/* 3 Underline Filter Tabs + Bulk Action Bar (Divisi Aset) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0]">
+        <div className="flex gap-3 overflow-x-auto whitespace-nowrap [&>button]:shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("ALL")}
+            className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
+              activeTab === "ALL"
+                ? "border-[#0F3D68] text-[#0F3D68]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+            }`}
+          >
+            Semua Anomali ({counts.all})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("NAME_NORM")}
+            className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
+              activeTab === "NAME_NORM"
+                ? "border-[#0F3D68] text-[#0F3D68]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+            }`}
+          >
+            Normalisasi Nama Tenant ({counts.nameNorm})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("KAVLING_CONFLICT")}
+            className={`px-3 py-2.5 text-[13px] font-semibold border-b-2 transition-colors ${
+              activeTab === "KAVLING_CONFLICT"
+                ? "border-[#0F3D68] text-[#0F3D68]"
+                : "border-transparent text-[#64748B] hover:text-[#0F172A]"
+            }`}
+          >
+            Konflik / Multi-Tenant Kavling ({counts.kavling})
+          </button>
+        </div>
+
+        {user?.role === "ASET" && eligibleAssetGates.length > 0 && (
+          <div className="pb-2 sm:pb-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={bulkApproving}
+              onClick={() => setBulkConfirmOpen(true)}
+              className="rounded-md bg-[#0F294A] hover:bg-[#0B1F3A] text-white px-3.5 py-1.5 text-[12px] font-semibold transition-colors disabled:opacity-50"
+            >
+              {bulkApproving
+                ? "Mengesahkan..."
+                : `Sahkan Semua Kavling (${eligibleAssetGates.length})`}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Staging Workspace (when Excel uploaded) */}
@@ -556,10 +639,12 @@ export function BisnisValidationGateView() {
         ) : (
           visiblePendingGates.map((gate) => {
             const payload = gate.payload_json ?? {};
+            const ticketId =
+              gateTicketIdMap.get(gate.id) ?? formatFallbackGateId(gate.id);
             const entityCode = getGatePayloadString(
               payload,
               ["proposed_tenant_code", "sier_tenant_code", "sier_kavling_code"],
-              gate.id
+              ticketId
             );
             const rawName = getGatePayloadString(
               payload,
@@ -613,6 +698,12 @@ export function BisnisValidationGateView() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        title={gate.id}
+                        className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#334155]"
+                      >
+                        {ticketId}
+                      </span>
                       <span className="inline-flex rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
                         MULTI_TENANT_KAVLING
                       </span>
@@ -786,6 +877,12 @@ export function BisnisValidationGateView() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        title={gate.id}
+                        className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#334155]"
+                      >
+                        {ticketId}
+                      </span>
                       <span className="inline-flex rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
                         {gate.conflict_type}
                       </span>
@@ -926,6 +1023,12 @@ export function BisnisValidationGateView() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        title={gate.id}
+                        className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#334155]"
+                      >
+                        {ticketId}
+                      </span>
                       <span className="inline-flex rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E40AF]">
                         Verifikasi Utilitas
                       </span>
@@ -1013,6 +1116,12 @@ export function BisnisValidationGateView() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      title={gate.id}
+                      className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#334155]"
+                    >
+                      {ticketId}
+                    </span>
                     <span className="inline-flex rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
                       Perlu Normalisasi Nama
                     </span>
@@ -1125,8 +1234,12 @@ export function BisnisValidationGateView() {
               <tbody className="divide-y divide-[#E2E8F0]">
                 {reviewedGates.map((vg) => (
                   <tr key={vg.id} className="hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3 font-mono font-semibold text-[#1E40AF]">
-                      {vg.id}
+                    <td
+                      title={vg.id}
+                      className="px-4 py-3 font-mono font-semibold text-[#1E40AF] whitespace-nowrap"
+                    >
+                      {gateTicketIdMap.get(vg.id) ??
+                        formatFallbackGateId(vg.id)}
                     </td>
                     <td className="px-4 py-3 text-[#0F172A]">
                       {getRoleLabel(vg.source_division)}
@@ -1155,6 +1268,77 @@ export function BisnisValidationGateView() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {bulkConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4">
+          <div className="bg-white rounded-lg border border-[#CBD5E1] w-[95vw] max-w-[480px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#E2E8F0]">
+              <h3 className="text-[16px] font-bold text-[#0F172A]">
+                Konfirmasi Pengesahan Massal Kavling
+              </h3>
+              <p className="mt-1 text-[12px] text-[#64748B]">
+                Tindakan khusus PIC Divisi Aset (Wewenang{" "}
+                <span className="font-mono font-semibold text-[#0F172A]">
+                  DOUBLE_KAVLING
+                </span>
+                )
+              </p>
+            </div>
+
+            <div className="p-6 space-y-3 text-[13px] text-[#334155] leading-relaxed">
+              <p>
+                Anda akan mengesahkan{" "}
+                <strong className="text-[#0F172A]">
+                  {eligibleAssetGates.length} antrean konflik kode kavling
+                </strong>{" "}
+                menjadi{" "}
+                <span className="font-mono font-semibold text-[#15803D]">
+                  APPROVED
+                </span>{" "}
+                sekaligus.
+              </p>
+              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-[12px] text-[#64748B] space-y-1">
+                <p>
+                  &bull; Hanya tiket konflik kavling berstatus{" "}
+                  <strong className="text-[#0F172A]">PENDING</strong> milik
+                  Divisi Aset yang akan diproses.
+                </p>
+                <p>
+                  &bull; Antrean{" "}
+                  <span className="font-mono">MULTI_TENANT_KAVLING</span> milik
+                  Divisi Bisnis dan antrean divisi lain tidak akan tersentuh.
+                </p>
+                <p>
+                  &bull; Setiap pengesahan akan langsung tersimpan ke Master
+                  Data dan tercatat permanen pada{" "}
+                  <strong className="text-[#0F172A]">Audit Log</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={bulkApproving}
+                onClick={() => setBulkConfirmOpen(false)}
+                className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-4 py-2 text-[12px] font-semibold text-[#334155] disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={bulkApproving}
+                onClick={() => void handleBulkApproveAsset()}
+                className="rounded-md bg-[#0F294A] hover:bg-[#0B1F3A] text-white px-4 py-2 text-[12px] font-semibold transition-colors disabled:opacity-50"
+              >
+                {bulkApproving
+                  ? "Mengesahkan..."
+                  : `Sahkan Semua Kavling (${eligibleAssetGates.length})`}
+              </button>
+            </div>
           </div>
         </div>
       )}
