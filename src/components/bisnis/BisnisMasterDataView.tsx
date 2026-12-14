@@ -528,7 +528,9 @@ export function BisnisMasterDataView() {
                             locations
                           );
                           const tUtils = utilities.filter(
-                            (u) => u.tenant_id === t.id
+                            (u) =>
+                              u.tenant_id === t.id &&
+                              (t.status !== "ACTIVE" || u.is_active !== false)
                           );
                           const conflictDetail = conflictMap.get(
                             t.sier_tenant_code

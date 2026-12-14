@@ -264,17 +264,25 @@ export function validateStagingRows(
     grouped.set(canonicalKey, list);
   }
 
-  // Assign deterministic tenant code mapping
+  // Assign deterministic tenant code mapping without colliding with existing codes
   const tenantCodeMap = new Map<string, string>();
-  let nextIdx = tenants.length + 1;
+  const usedTenantCodes = new Set<string>();
   for (const t of tenants) {
     const { canonicalKey } = canonicalizeCompanyName(t.legal_name);
     tenantCodeMap.set(canonicalKey, t.sier_tenant_code);
+    usedTenantCodes.add(t.sier_tenant_code.toUpperCase());
   }
 
+  let nextIdx = tenants.length + 1;
   for (const key of grouped.keys()) {
     if (!tenantCodeMap.has(key)) {
-      tenantCodeMap.set(key, `SIER-TNT-${String(nextIdx).padStart(3, "0")}`);
+      let candidate = `SIER-TNT-${String(nextIdx).padStart(3, "0")}`;
+      while (usedTenantCodes.has(candidate.toUpperCase())) {
+        nextIdx++;
+        candidate = `SIER-TNT-${String(nextIdx).padStart(3, "0")}`;
+      }
+      tenantCodeMap.set(key, candidate);
+      usedTenantCodes.add(candidate.toUpperCase());
       nextIdx++;
     }
   }

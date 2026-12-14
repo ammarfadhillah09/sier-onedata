@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OccupancyStatus, ValidationStatus } from "@prisma/client";
+import { OccupancyStatus, Role, ValidationStatus } from "@prisma/client";
 import prisma, { DEFAULT_TX_OPTIONS } from "@/lib/prisma";
 import { requireAuth, writeAuditLog } from "@/lib/auth";
 import { toValidationGateDTO } from "@/lib/mappers";
 import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
+import {
+  ensureDefaultUtilityRecordInTx,
+  isUtilityLocalCode,
+  normalizeRowDivision,
+} from "@/lib/utility-defaults";
 import {
   promoteApprovedValidation,
   type ValidationPromotionSummary,
@@ -236,6 +241,50 @@ export async function PATCH(
           data: { occupancy_status: OccupancyStatus.OCCUPIED },
         });
 
+        const localCode = readPayloadStr(payload, ["local_code", "kode_lokal"]);
+        const rawStatus = readPayloadStr(payload, ["row_status", "status"]);
+        const mappedDiv = normalizeRowDivision(
+          existing.source_division,
+          localCode
+        );
+
+        if (localCode && mappedDiv) {
+          const existingMap = await tx.codeMapping.findUnique({
+            where: {
+              division_local_code: {
+                division: mappedDiv,
+                local_code: localCode,
+              },
+            },
+            select: { id: true },
+          });
+          if (!existingMap) {
+            await tx.codeMapping.create({
+              data: {
+                tenant_id: tenant.id,
+                division: mappedDiv,
+                local_code: localCode,
+                local_name_alias: tenantName ?? tenant.legal_name,
+              },
+            });
+          }
+        }
+
+        let autoCreatedMeter: string | null = null;
+        if (
+          existing.source_division === Role.UTILITAS ||
+          isUtilityLocalCode(localCode)
+        ) {
+          autoCreatedMeter = await ensureDefaultUtilityRecordInTx(tx, {
+            tenantId: tenant.id,
+            locationId: location.id,
+            localCode,
+            tenantCode: tenant.sier_tenant_code,
+            kavlingCode: location.sier_kavling_code,
+            rawStatus,
+          });
+        }
+
         const next = await tx.validationGate.update({
           where: { id },
           data: {
@@ -272,6 +321,9 @@ export async function PATCH(
             occupancyRole: "CO_TENANT",
             contractNumber,
             resolutionNote,
+            ...(autoCreatedMeter
+              ? { utility_meter_created: autoCreatedMeter }
+              : {}),
           },
         });
 

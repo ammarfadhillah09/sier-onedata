@@ -4,10 +4,15 @@ import {
   OccupancyStatus,
   Prisma,
   Role,
-  TenantStatus,
   UtilityType,
 } from "@prisma/client";
 import { canonicalizeCompanyName } from "@/lib/validationEngine";
+import {
+  ensureDefaultUtilityRecordInTx,
+  isUtilityLocalCode,
+  resolveRowIsActive,
+  resolveTenantStatusFromRow,
+} from "@/lib/utility-defaults";
 import type { OccupancyRole } from "@/types/api";
 
 export interface ValidationPromotionSummary {
@@ -120,6 +125,18 @@ export async function promoteApprovedValidation(
   const nibNpwp = readString(payload, ["nib_npwp"]);
   const industrySector =
     readString(payload, ["industry_sector"]) ?? "Industri Kawasan SIER";
+  const rawStatus = readString(payload, ["row_status", "status"]);
+  const rawPeers = Array.isArray(payload.peers)
+    ? (payload.peers as ValidationPeerPayload[])
+    : [];
+
+  const canCreateTenant =
+    gate.source_division === Role.BISNIS ||
+    rawPeers.some((p) => asDivision(p.divisi) === Division.BISNIS);
+  const canCreateLocation =
+    gate.source_division === Role.ASET ||
+    gate.conflict_type === ConflictType.DOUBLE_KAVLING ||
+    rawPeers.some((p) => asDivision(p.divisi) === Division.ASET);
 
   const standardName = rawTenantName
     ? canonicalizeCompanyName(rawTenantName).standardName
@@ -171,7 +188,7 @@ export async function promoteApprovedValidation(
     });
   }
 
-  if (!tenant && (standardName || rawTenantCode)) {
+  if (!tenant && canCreateTenant && (standardName || rawTenantCode)) {
     const code =
       rawTenantCode && !rawTenantCode.toUpperCase().includes("NEW")
         ? rawTenantCode.toUpperCase()
@@ -183,7 +200,7 @@ export async function promoteApprovedValidation(
         legal_name: standardName ?? code,
         nib_npwp: nibNpwp ?? null,
         industry_sector: industrySector,
-        status: TenantStatus.ACTIVE,
+        status: resolveTenantStatusFromRow(rawStatus),
       },
     });
   }
@@ -191,7 +208,9 @@ export async function promoteApprovedValidation(
   // 2. Upsert local division code mappings (single local_code and/or conflict peers)
   let mappingsUpserted = 0;
   const localCode = readString(payload, ["local_code", "kode_lokal"]);
-  const sourceDiv = asDivision(gate.source_division);
+  const sourceDiv =
+    asDivision(gate.source_division) ??
+    (isUtilityLocalCode(localCode) ? Division.UTILITAS : null);
 
   if (tenant && localCode && sourceDiv) {
     await tx.codeMapping.upsert({
@@ -214,10 +233,6 @@ export async function promoteApprovedValidation(
     });
     mappingsUpserted += 1;
   }
-
-  const rawPeers = Array.isArray(payload.peers)
-    ? (payload.peers as ValidationPeerPayload[])
-    : [];
 
   if (tenant && rawPeers.length > 0) {
     for (const peer of rawPeers) {
@@ -278,7 +293,7 @@ export async function promoteApprovedValidation(
           where: { sier_kavling_code: resolvedKavling! },
         });
 
-    if (!existingLoc && resolvedKavling) {
+    if (!existingLoc && resolvedKavling && canCreateLocation) {
       const createdLoc = await tx.location.create({
         data: {
           sier_kavling_code: resolvedKavling,
@@ -291,6 +306,7 @@ export async function promoteApprovedValidation(
           occupancy_status:
             requestedOccupancy ??
             (tenant ? OccupancyStatus.OCCUPIED : OccupancyStatus.VACANT),
+          is_active: resolveRowIsActive(rawStatus),
         },
       });
       resolvedLocationId = createdLoc.id;
@@ -413,6 +429,34 @@ export async function promoteApprovedValidation(
       },
     });
     utilityMeter = savedUtility.meter_number;
+  } else if (tenant && resolvedLocationId) {
+    const utilityPeer = rawPeers.find(
+      (p) =>
+        asDivision(p.divisi) === Division.UTILITAS ||
+        (typeof p.kodeLokal === "string" && isUtilityLocalCode(p.kodeLokal))
+    );
+    const peerUtCode =
+      utilityPeer && typeof utilityPeer.kodeLokal === "string"
+        ? utilityPeer.kodeLokal.trim()
+        : undefined;
+    const isUtilitasGate =
+      gate.source_division === Role.UTILITAS ||
+      isUtilityLocalCode(localCode) ||
+      Boolean(utilityPeer);
+
+    if (isUtilitasGate) {
+      const effectiveUtCode = isUtilityLocalCode(localCode)
+        ? localCode
+        : peerUtCode ?? localCode;
+      utilityMeter = await ensureDefaultUtilityRecordInTx(tx, {
+        tenantId: tenant.id,
+        locationId: resolvedLocationId,
+        localCode: effectiveUtCode,
+        tenantCode: tenant.sier_tenant_code,
+        kavlingCode: updatedKavlingCode,
+        rawStatus,
+      });
+    }
   }
 
   return {
