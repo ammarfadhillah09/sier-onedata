@@ -13,6 +13,16 @@ export function formatOccupancyRoleLabel(role?: OccupancyRole | string): string 
   return "Utama";
 }
 
+export function isLocationZoneUnset(zone?: string | null): boolean {
+  if (!zone) return true;
+  const trimmed = zone.trim();
+  return trimmed === "" || trimmed === "-";
+}
+
+export function isLocationAreaUnset(area?: number | null): boolean {
+  return typeof area !== "number" || !Number.isFinite(area) || area <= 0;
+}
+
 export function getActiveLocationOccupancies(
   loc: LocationDTO
 ): LocationOccupancyDTO[] {

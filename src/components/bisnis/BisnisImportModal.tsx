@@ -74,6 +74,7 @@ export function BisnisImportModal({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setError(null);
     setPendingFile(file);

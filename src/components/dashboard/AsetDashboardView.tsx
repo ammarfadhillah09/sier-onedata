@@ -56,7 +56,12 @@ export function AsetDashboardView() {
     let validCodeCount = 0;
 
     for (const loc of activeLocations) {
-      const area = Number.isFinite(loc.area_sqm) ? loc.area_sqm : 0;
+      const area =
+        typeof loc.area_sqm === "number" &&
+        Number.isFinite(loc.area_sqm) &&
+        loc.area_sqm > 0
+          ? loc.area_sqm
+          : 0;
       totalAreaSqm += area;
       const activeOccs = getActiveLocationOccupancies(loc);
       const isOccupied =
@@ -67,7 +72,12 @@ export function AsetDashboardView() {
       if (activeOccs.length > 1) {
         multiTenantCount += 1;
       }
-      if (/^(K-(0[1-9]|[1-9][0-9])|SIER-[A-Z0-9-]+)$/i.test(loc.sier_kavling_code) && area > 0) {
+      if (
+        /^(K-(0[1-9]|[1-9][0-9]+)|SIER-[A-Z0-9-]+)$/i.test(
+          loc.sier_kavling_code
+        ) &&
+        area >= 0
+      ) {
         validCodeCount += 1;
       }
     }
@@ -155,7 +165,7 @@ export function AsetDashboardView() {
         name,
         badgeLabel: isAsetDecision
           ? "Keputusan Divisi Aset"
-          : "Multi-Tenant (Divisi Bisnis)",
+          : "Multi-Tenant (Divisi Aset)",
         badgeTone: isAsetDecision ? "red" : "amber",
       });
     }

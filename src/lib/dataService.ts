@@ -4,6 +4,8 @@ import type {
   ActivationTokenInfoDTO,
   ApiResponse,
   AuditLogDTO,
+  BulkApproveValidationRequest,
+  BulkApproveValidationResponseDTO,
   CreateLocationRequest,
   CreateTenantRequest,
   CreatedUserWithActivationDTO,
@@ -177,6 +179,18 @@ export function reviewValidation(
     method: "PATCH",
     body: JSON.stringify(input),
   });
+}
+
+export function bulkApproveValidations(
+  input: BulkApproveValidationRequest
+): Promise<BulkApproveValidationResponseDTO> {
+  return apiFetch<BulkApproveValidationResponseDTO>(
+    "/api/validations/bulk-approve",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    }
+  );
 }
 
 // --- Audit Logs ---

@@ -19,6 +19,8 @@ import {
   getLocationAsetCodes,
   getLocationTenants,
   getTenantDivisionCode,
+  isLocationAreaUnset,
+  isLocationZoneUnset,
 } from "@/components/master-data/helpers";
 import { useAuth } from "@/context/AuthContext";
 import { useBreadcrumb } from "@/context/BreadcrumbContext";
@@ -585,7 +587,11 @@ export function BisnisMasterDataView() {
                                     {tenantOccs.map((occ) => (
                                       <span
                                         key={occ.id}
-                                        title={`Kontrak: ${occ.contractNumber} • ${occ.zoneBlock}`}
+                                        title={
+                                          isLocationZoneUnset(occ.zoneBlock)
+                                            ? `Kontrak: ${occ.contractNumber}`
+                                            : `Kontrak: ${occ.contractNumber} • ${occ.zoneBlock}`
+                                        }
                                         className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                                           occ.occupancyRole === "EXPANSION"
                                             ? "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]"
@@ -796,10 +802,24 @@ export function BisnisMasterDataView() {
                               )}
                             </td>
                             <td className="px-4 py-3.5 text-[#0F172A]">
-                              {loc.zone_block}
+                              {isLocationZoneUnset(loc.zone_block) ? (
+                                <span className="text-[12px] italic text-[#94A3B8]">
+                                  Belum diisi
+                                </span>
+                              ) : (
+                                loc.zone_block
+                              )}
                             </td>
                             <td className="px-4 py-3.5 font-mono text-[#334155] tabular-nums">
-                              {loc.area_sqm.toLocaleString("id-ID")} m&sup2;
+                              {isLocationAreaUnset(loc.area_sqm) ? (
+                                <span className="font-sans text-[12px] italic text-[#94A3B8]">
+                                  Belum diisi
+                                </span>
+                              ) : (
+                                <>
+                                  {loc.area_sqm.toLocaleString("id-ID")} m&sup2;
+                                </>
+                              )}
                             </td>
                             <td className="px-4 py-3.5">
                               {activeOccs.length === 0 ? (
@@ -895,7 +915,11 @@ export function BisnisMasterDataView() {
                                             kind: "location",
                                             id: loc.id,
                                             code: loc.sier_kavling_code,
-                                            label: loc.zone_block,
+                                            label: isLocationZoneUnset(
+                                              loc.zone_block
+                                            )
+                                              ? "Zona belum diisi"
+                                              : loc.zone_block,
                                             nextActive: false,
                                           });
                                         }}
@@ -913,7 +937,11 @@ export function BisnisMasterDataView() {
                                             kind: "location",
                                             id: loc.id,
                                             code: loc.sier_kavling_code,
-                                            label: loc.zone_block,
+                                            label: isLocationZoneUnset(
+                                              loc.zone_block
+                                            )
+                                              ? "Zona belum diisi"
+                                              : loc.zone_block,
                                             nextActive: true,
                                           });
                                         }}

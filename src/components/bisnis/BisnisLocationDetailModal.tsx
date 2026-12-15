@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 import {
   formatOccupancyRoleLabel,
   getActiveLocationOccupancies,
+  isLocationAreaUnset,
+  isLocationZoneUnset,
 } from "@/components/master-data/helpers";
 import type { LocationDTO } from "@/types/api";
 
@@ -80,7 +82,13 @@ export function BisnisLocationDetailModal({
                 Zona / Blok
               </p>
               <p className="mt-1 font-semibold text-[#0F172A]">
-                {location.zone_block}
+                {isLocationZoneUnset(location.zone_block) ? (
+                  <span className="font-normal italic text-[#94A3B8]">
+                    Belum diisi
+                  </span>
+                ) : (
+                  location.zone_block
+                )}
               </p>
             </div>
             <div>
@@ -88,7 +96,15 @@ export function BisnisLocationDetailModal({
                 Luas Lahan
               </p>
               <p className="mt-1 font-mono font-semibold text-[#0F172A] tabular-nums">
-                {location.area_sqm.toLocaleString("id-ID")} m&sup2;
+                {isLocationAreaUnset(location.area_sqm) ? (
+                  <span className="font-sans font-normal italic text-[#94A3B8]">
+                    Belum diisi
+                  </span>
+                ) : (
+                  <>
+                    {location.area_sqm.toLocaleString("id-ID")} m&sup2;
+                  </>
+                )}
               </p>
             </div>
             <div>

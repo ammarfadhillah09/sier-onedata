@@ -116,11 +116,14 @@ export function getValidationAuthorityRole(
   payload?: Record<string, unknown> | null,
   sourceDivision?: Role
 ): Role {
-  if (conflictType === "DOUBLE_KAVLING" || conflictType === "DUPLICATE_ENTRY") {
+  if (
+    conflictType === "MULTI_TENANT_KAVLING" ||
+    conflictType === "DOUBLE_KAVLING" ||
+    conflictType === "DUPLICATE_ENTRY"
+  ) {
     return "ASET";
   }
   if (
-    conflictType === "MULTI_TENANT_KAVLING" ||
     conflictType === "DUPLICATE_TENANT" ||
     conflictType === "FORMAT_MISMATCH"
   ) {

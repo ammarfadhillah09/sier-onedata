@@ -144,6 +144,10 @@ const ACTION_META: Record<string, { label: string; badgeClass: string }> = {
     label: "Validasi Disetujui",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
   },
+  VALIDATION_BULK_APPROVED: {
+    label: "Persetujuan Massal Validasi",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
   MULTI_TENANT_APPROVED: {
     label: "Persetujuan Multi-Tenant Kavling",
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",

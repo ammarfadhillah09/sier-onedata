@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 import {
   getLocationTenantIds,
   getTenantDivisionCode,
+  isLocationAreaUnset,
+  isLocationZoneUnset,
 } from "@/components/master-data/helpers";
 import type {
   CreateLocationRequest,
@@ -41,10 +43,14 @@ export function LocationModal({
     mode === "edit" && item ? item.sier_kavling_code : ""
   );
   const [lZone, setLZone] = useState(
-    mode === "edit" && item ? item.zone_block : ""
+    mode === "edit" && item && !isLocationZoneUnset(item.zone_block)
+      ? item.zone_block
+      : ""
   );
   const [lArea, setLArea] = useState(
-    mode === "edit" && item ? String(item.area_sqm) : ""
+    mode === "edit" && item && !isLocationAreaUnset(item.area_sqm)
+      ? String(item.area_sqm)
+      : ""
   );
   const [lStatus, setLStatus] = useState<OccupancyStatus>(
     mode === "edit" && item ? item.occupancy_status : "VACANT"
@@ -226,7 +232,7 @@ export function LocationModal({
                 step="any"
                 value={lArea}
                 onChange={(e) => setLArea(e.target.value)}
-                placeholder="Contoh: 5000"
+                placeholder="Masukkan luas lahan (m²)"
                 className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] font-mono text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
               />
             </div>
@@ -241,7 +247,7 @@ export function LocationModal({
               required
               value={lZone}
               onChange={(e) => setLZone(e.target.value)}
-              placeholder="Contoh: PIER Blok D"
+              placeholder="Masukkan zona / blok kawasan (contoh: PIER Blok D)"
               className="w-full rounded-md border border-[#E2E8F0] bg-white px-3.5 py-2 text-[13px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
             />
           </div>

@@ -273,6 +273,19 @@ export interface ReviewValidationRequest {
   resolved_kavling?: string;
 }
 
+export interface BulkApproveValidationRequest {
+  ids: string[];
+  verificationNote?: string;
+  contractOverrides?: Record<string, string>;
+}
+
+export interface BulkApproveValidationResponseDTO {
+  approvedCount: number;
+  skippedCount: number;
+  approvedIds: string[];
+  message: string;
+}
+
 export interface CreateUserRequest {
   email: string;
   full_name: string;

@@ -51,7 +51,13 @@ export function SekretariatDashboardView() {
       0
     );
     const totalAreaSqm = activeLocations.reduce(
-      (sum, l) => sum + (Number.isFinite(l.area_sqm) ? l.area_sqm : 0),
+      (sum, l) =>
+        sum +
+        (typeof l.area_sqm === "number" &&
+        Number.isFinite(l.area_sqm) &&
+        l.area_sqm > 0
+          ? l.area_sqm
+          : 0),
       0
     );
     const fullyMappedTenants = activeTenants.filter((t) => {

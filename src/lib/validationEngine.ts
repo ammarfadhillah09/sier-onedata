@@ -170,6 +170,14 @@ export function parseExcelFile(buffer: ArrayBuffer): {
     namaTenant: headers.findIndex((h) => h.toLowerCase().includes("nama")),
     kodeKavling: headers.findIndex((h) => h.toLowerCase().includes("kavling")),
     status: headers.findIndex((h) => h.toLowerCase().includes("status")),
+    areaSqm: headers.findIndex((h) => {
+      const low = h.toLowerCase();
+      return low.includes("luas") || low.includes("area");
+    }),
+    zoneBlock: headers.findIndex((h) => {
+      const low = h.toLowerCase();
+      return low.includes("zona") || low.includes("blok") || low.includes("zone");
+    }),
   };
 
   if (
@@ -201,6 +209,16 @@ export function parseExcelFile(buffer: ArrayBuffer): {
       continue;
     }
 
+    const rawArea =
+      colIdx.areaSqm !== -1 ? Number(row[colIdx.areaSqm]) : Number.NaN;
+    const areaSqm =
+      Number.isFinite(rawArea) && rawArea > 0 ? rawArea : undefined;
+    const rawZone =
+      colIdx.zoneBlock !== -1
+        ? String(row[colIdx.zoneBlock] ?? "").trim()
+        : "";
+    const zoneBlock = rawZone && rawZone !== "-" ? rawZone : undefined;
+
     rows.push({
       rowNumber: r + 1,
       divisi,
@@ -208,6 +226,8 @@ export function parseExcelFile(buffer: ArrayBuffer): {
       namaTenant,
       kodeKavling,
       status,
+      ...(areaSqm !== undefined ? { areaSqm } : {}),
+      ...(zoneBlock !== undefined ? { zoneBlock } : {}),
     });
   }
 

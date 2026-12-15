@@ -292,6 +292,7 @@ export async function POST(req: NextRequest) {
                 proposed_tenant_name: tenant.legal_name,
                 contract_number: baseContract,
                 local_code: localCode,
+                assigned_division: "ASET",
               } as unknown as Prisma.InputJsonObject,
               conflict_type: ConflictType.MULTI_TENANT_KAVLING,
               conflict_detail: `Kavling ${loc.sier_kavling_code} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${tenant.legal_name}.`,

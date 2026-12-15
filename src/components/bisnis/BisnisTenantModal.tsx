@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import {
   getActiveLocationOccupancies,
   getTenantDivisionCode,
+  isLocationZoneUnset,
 } from "@/components/master-data/helpers";
 import { canonicalizeCompanyName } from "@/lib/validationEngine";
 import type { LocationDTO, TenantDTO, TenantStatus } from "@/types/api";
@@ -382,7 +383,11 @@ export function BisnisTenantModal({
                       const activeOccs = getActiveLocationOccupancies(loc);
                       return (
                         <option key={loc.id} value={loc.id}>
-                          {loc.sier_kavling_code} ({loc.zone_block} &mdash;{" "}
+                          {loc.sier_kavling_code} (
+                          {isLocationZoneUnset(loc.zone_block)
+                            ? "Zona belum diisi"
+                            : loc.zone_block}{" "}
+                          &mdash;{" "}
                           {activeOccs.length > 0
                             ? `Terisi ${activeOccs.length} Tenant`
                             : "Kosong/Tersedia"}
@@ -421,7 +426,7 @@ export function BisnisTenantModal({
                       </strong>
                       . Klaim kavling ini akan otomatis masuk ke antrean{" "}
                       <strong>Validation Gate (MULTI_TENANT_KAVLING)</strong>{" "}
-                      untuk verifikasi perjanjian oleh BPO.
+                      untuk verifikasi perjanjian oleh Divisi Aset.
                     </div>
                   )}
                 </div>

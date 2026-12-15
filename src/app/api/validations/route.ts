@@ -429,6 +429,7 @@ export async function POST(req: NextRequest) {
                     contract_number: contractNum,
                     local_code: kodeLokal,
                     row_status: rawStatus,
+                    assigned_division: "ASET",
                   } as unknown as Prisma.InputJsonObject,
                   conflict_type: ConflictType.MULTI_TENANT_KAVLING,
                   conflict_detail: `Kavling ${loc.sier_kavling_code} saat ini ditempati oleh ${otherActive.tenant.legal_name}. Pengajuan baru masuk untuk ${tenant.legal_name}.`,
@@ -654,11 +655,24 @@ export async function POST(req: NextRequest) {
 
               let loc = locationsByKavling.get(kavCode);
               if (!loc) {
+                const parsedArea =
+                  typeof r.areaSqm === "number"
+                    ? r.areaSqm
+                    : Number(r.areaSqm);
+                const resolvedArea =
+                  Number.isFinite(parsedArea) && parsedArea > 0
+                    ? parsedArea
+                    : 0;
+                const parsedZone =
+                  typeof r.zoneBlock === "string" ? r.zoneBlock.trim() : "";
+                const resolvedZone =
+                  parsedZone && parsedZone !== "-" ? parsedZone : "-";
+
                 const newLocPayload: Prisma.LocationCreateManyInput = {
                   id: generateBatchEntityId(),
                   sier_kavling_code: kavCode,
-                  zone_block: "Kawasan Industri SIER",
-                  area_sqm: 4500,
+                  zone_block: resolvedZone,
+                  area_sqm: resolvedArea,
                   occupancy_status: OccupancyStatus.VACANT,
                   is_active: resolveRowIsActive(r.status),
                 };
@@ -1060,6 +1074,7 @@ export async function POST(req: NextRequest) {
         payload.existing_tenant_id = otherActive.tenant.id;
         payload.existing_tenant_code = otherActive.tenant.sier_tenant_code;
         payload.existing_tenant_name = otherActive.tenant.legal_name;
+        payload.assigned_division = "ASET";
         if (targetTenant) {
           payload.tenant_id = targetTenant.id;
           payload.proposed_tenant_code = targetTenant.sier_tenant_code;

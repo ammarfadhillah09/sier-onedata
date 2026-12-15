@@ -10,6 +10,8 @@ import React, {
 } from "react";
 import type {
   AuditLogDTO,
+  BulkApproveValidationRequest,
+  BulkApproveValidationResponseDTO,
   CreateLocationRequest,
   CreatedUserWithActivationDTO,
   Division,
@@ -169,6 +171,9 @@ interface DataContextValue {
       resolutionNote?: string;
     }
   ) => Promise<void>;
+  bulkApproveValidationGates: (
+    input: BulkApproveValidationRequest
+  ) => Promise<BulkApproveValidationResponseDTO>;
   addUserAccount: (input: {
     email: string;
     full_name: string;
@@ -450,6 +455,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     [refreshAll]
   );
 
+  const bulkApproveValidationGates = useCallback(
+    async (input: BulkApproveValidationRequest) => {
+      const res = await dataService.bulkApproveValidations(input);
+      await refreshAll();
+      return res;
+    },
+    [refreshAll]
+  );
+
   const addUserAccount = useCallback(
     async (input: {
       email: string;
@@ -646,6 +660,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         commitStagingToMaster,
         reviewValidationGate,
         resolveMultiTenantConflict,
+        bulkApproveValidationGates,
         addUserAccount,
         performPicHandover,
         toggleUserStatus,

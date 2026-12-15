@@ -15,6 +15,8 @@ export interface RawDivisionRow {
   namaTenant: string;
   kodeKavling: string;
   status: string;
+  areaSqm?: number;
+  zoneBlock?: string;
 }
 
 export type ValidationIssueType =

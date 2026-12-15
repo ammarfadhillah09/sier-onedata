@@ -263,10 +263,12 @@ export function BisnisValidationGateView() {
     commitStagingToMaster,
     reviewValidationGate,
     resolveMultiTenantConflict,
+    bulkApproveValidationGates,
   } = useData();
 
   const [activeTab, setActiveTab] = useState<GateTab>("ALL");
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importResetKey, setImportResetKey] = useState(0);
   const [uploadMeta, setUploadMeta] = useState<{
     fileName: string;
     sheetName: string;
@@ -277,6 +279,10 @@ export function BisnisValidationGateView() {
     text: string;
   } | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [bulkApproving, setBulkApproving] = useState(false);
+  const [bulkNote, setBulkNote] = useState(
+    "Terverifikasi kontrak sewa bersama sah lintas unit"
+  );
   const [committing, setCommitting] = useState(false);
 
   // Per-gate controlled inputs for MULTI_TENANT_KAVLING resolution
@@ -356,6 +362,27 @@ export function BisnisValidationGateView() {
     if (activeTab === "KAVLING_CONFLICT") return stagingKavlingRows;
     return stagingRows;
   }, [activeTab, stagingRows, stagingNameRows, stagingKavlingRows]);
+
+  const actionableTickets = useMemo(
+    () =>
+      visiblePendingGates.filter((gate) =>
+        canExecuteValidationGate(
+          user?.role,
+          gate.conflict_type,
+          parseGatePayloadRecord(gate.payload_json),
+          gate.source_division
+        )
+      ),
+    [visiblePendingGates, user?.role]
+  );
+
+  const hasActionableMultiTenant = useMemo(
+    () =>
+      actionableTickets.some(
+        (gate) => gate.conflict_type === "MULTI_TENANT_KAVLING"
+      ),
+    [actionableTickets]
+  );
 
   const handleDownloadTemplate = () => {
     const buffer = generateTemplateWorkbook();
@@ -481,6 +508,70 @@ export function BisnisValidationGateView() {
     });
   };
 
+  const handleResolveAllStagingKavlingConflicts = () => {
+    let next = [...stagingRows];
+    const resolvedKeys = new Set<string>();
+    for (const row of stagingKavlingRows) {
+      if (resolvedKeys.has(row.canonicalKey)) continue;
+      const peers = row.conflictPeers ?? [];
+      const asetPeer = peers.find(
+        (p) => p.divisi === "ASET" && p.kodeKavling.trim().length > 0
+      );
+      const chosenKavling =
+        asetPeer?.kodeKavling ??
+        peers[0]?.kodeKavling ??
+        row.resolvedKavling;
+      if (chosenKavling) {
+        next = applyResolveKavlingConflict(next, row.canonicalKey, chosenKavling);
+        resolvedKeys.add(row.canonicalKey);
+      }
+    }
+    setStagingRows(next);
+    setBanner({
+      type: "success",
+      text: "Seluruh saran rekonsiliasi kavling pada staging telah disetujui.",
+    });
+  };
+
+  const handleCancelStaging = () => {
+    setStagingRows([]);
+    setUploadMeta(null);
+    setBanner(null);
+    setImportResetKey((prev) => prev + 1);
+  };
+
+  const handleBulkApproveGates = async () => {
+    if (actionableTickets.length === 0) return;
+    setBulkApproving(true);
+    setBanner(null);
+    try {
+      const effectiveNote =
+        bulkNote.trim() ||
+        "Terverifikasi kontrak sewa bersama sah lintas unit";
+      const res = await bulkApproveValidationGates({
+        ids: actionableTickets.map((g) => g.id),
+        verificationNote: effectiveNote,
+        contractOverrides: contractInputs,
+      });
+      setBanner({
+        type: "success",
+        text:
+          res.message ||
+          `${res.approvedCount} tiket berhasil disetujui massal dan dicatat ke Audit Log.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal menyetujui antrean validasi secara massal.",
+      });
+    } finally {
+      setBulkApproving(false);
+    }
+  };
+
   const handleCommitStaging = async () => {
     if (stagingRows.length === 0) return;
     setCommitting(true);
@@ -488,6 +579,8 @@ export function BisnisValidationGateView() {
     try {
       const res = await commitStagingToMaster(stagingRows);
       setStagingRows([]);
+      setUploadMeta(null);
+      setImportResetKey((prev) => prev + 1);
       setBanner({
         type: res.skippedConflicts === 0 ? "success" : "info",
         text:
@@ -628,12 +721,31 @@ export function BisnisValidationGateView() {
               {canResolveNameStaging && stagingNameRows.length > 0 && (
                 <button
                   type="button"
+                  disabled={committing}
                   onClick={handleNormalizeAll}
-                  className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-semibold text-[#0F3D68]"
+                  className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-semibold text-[#0F3D68] disabled:opacity-50"
                 >
-                  Normalisasi Semua Nama
+                  Setujui Semua Saran ({stagingNameRows.length})
                 </button>
               )}
+              {canResolveKavlingStaging && stagingKavlingRows.length > 0 && (
+                <button
+                  type="button"
+                  disabled={committing}
+                  onClick={handleResolveAllStagingKavlingConflicts}
+                  className="rounded-md border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] px-3 py-1.5 text-[12px] font-semibold text-[#0F3D68] disabled:opacity-50"
+                >
+                  Setujui Semua Saran ({stagingKavlingRows.length})
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={committing}
+                onClick={handleCancelStaging}
+                className="rounded-md border border-[#FECACA] bg-white hover:bg-[#FEF2F2] px-3.5 py-1.5 text-[12px] font-semibold text-[#B91C1C] transition-colors disabled:opacity-50"
+              >
+                Batalkan Impor
+              </button>
               {canUploadExcel && (
                 <button
                   type="button"
@@ -759,6 +871,44 @@ export function BisnisValidationGateView() {
 
       {/* Quarantine Cards from Database ValidationGate */}
       <div className="space-y-3">
+        {actionableTickets.length > 0 && (
+          <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/70 px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-[13px] font-bold text-[#0F3D68]">
+                {actionableTickets.length} tiket menunggu persetujuan{" "}
+                {getRoleLabel(user?.role)} (Anda)
+              </p>
+              <p className="text-[12px] text-[#475569]">
+                Setujui seluruh tiket yang menjadi wewenang divisi Anda pada tab
+                ini sekaligus dan catat otomatis ke Audit Log.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+              {hasActionableMultiTenant && (
+                <input
+                  type="text"
+                  aria-label="Catatan Verifikasi Massal"
+                  value={bulkNote}
+                  onChange={(e) => setBulkNote(e.target.value)}
+                  placeholder="Catatan Verifikasi Massal BPO"
+                  className="w-full sm:w-[300px] rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-[12px] text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
+                />
+              )}
+              <button
+                type="button"
+                disabled={bulkApproving || reviewingId !== null}
+                onClick={() => void handleBulkApproveGates()}
+                className="rounded-md bg-[#0F3D68] hover:bg-[#0B2E52] text-white px-4 py-2 text-[12px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
+              >
+                {bulkApproving
+                  ? `Memproses (${actionableTickets.length})...`
+                  : `Setujui Semua (${actionableTickets.length})`}
+              </button>
+            </div>
+          </div>
+        )}
+
         {visiblePendingGates.length === 0 ? (
           <div className="bg-white rounded-lg border border-[#E2E8F0] p-8 text-center text-[13px] text-[#64748B]">
             Tidak ada antrean karantina aktif pada kategori ini.
@@ -838,8 +988,8 @@ export function BisnisValidationGateView() {
                       }`}
                     >
                       {hasAuthority
-                        ? "Wewenang: Divisi Bisnis (Anda)"
-                        : "Menunggu Verifikasi Divisi Bisnis"}
+                        ? "Wewenang: Divisi Aset (Anda)"
+                        : "Menunggu Verifikasi Divisi Aset"}
                     </span>
                   </div>
 
@@ -966,7 +1116,7 @@ export function BisnisValidationGateView() {
                         </strong>
                       </span>
                       <span className="font-medium">
-                        Menunggu Verifikasi Divisi terkait (Divisi Bisnis)
+                        Menunggu Verifikasi Divisi terkait (Divisi Aset)
                       </span>
                     </div>
                   )}
@@ -1387,6 +1537,7 @@ export function BisnisValidationGateView() {
 
       {importModalOpen && (
         <BisnisImportModal
+          key={importResetKey}
           actorName={actorName}
           role={user?.role}
           tenants={tenants}

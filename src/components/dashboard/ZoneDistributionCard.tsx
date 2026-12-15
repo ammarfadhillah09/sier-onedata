@@ -32,8 +32,15 @@ export function ZoneDistributionCard({
 
     for (const loc of locations) {
       if (loc.is_active === false) continue;
-      const zoneName = loc.zone_block?.trim() || "Zona Lainnya";
-      const area = Number.isFinite(loc.area_sqm) ? loc.area_sqm : 0;
+      const rawZone = loc.zone_block?.trim() ?? "";
+      const zoneName =
+        !rawZone || rawZone === "-" ? "Zona Belum Diisi" : rawZone;
+      const area =
+        typeof loc.area_sqm === "number" &&
+        Number.isFinite(loc.area_sqm) &&
+        loc.area_sqm > 0
+          ? loc.area_sqm
+          : 0;
 
       totalAreaAllSqm += area;
       if (loc.occupancy_status === "VACANT") {
@@ -148,7 +155,9 @@ export function ZoneDistributionCard({
                       : ""}
                   </span>
                   <span className="font-medium text-slate-700">
-                    Luas {zone.totalAreaSqm.toLocaleString("id-ID")} m²
+                    {zone.totalAreaSqm > 0
+                      ? `Luas ${zone.totalAreaSqm.toLocaleString("id-ID")} m²`
+                      : "Luas belum diisi"}
                   </span>
                 </div>
               </div>

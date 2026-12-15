@@ -7,6 +7,8 @@ import {
   getActiveLocationOccupancies,
   getActiveTenantOccupancies,
   getTenantDivisionCode,
+  isLocationAreaUnset,
+  isLocationZoneUnset,
 } from "@/components/master-data/helpers";
 import {
   buildAuditLookup,
@@ -344,7 +346,13 @@ export function BisnisTenantProfile360({
                           Zona / Blok
                         </p>
                         <p className="mt-1 font-medium text-[#0F172A]">
-                          {occ.zoneBlock}
+                          {isLocationZoneUnset(occ.zoneBlock) ? (
+                            <span className="font-normal italic text-[#94A3B8]">
+                              Belum diisi
+                            </span>
+                          ) : (
+                            occ.zoneBlock
+                          )}
                         </p>
                       </div>
                       <div>
@@ -621,7 +629,13 @@ export function BisnisTenantProfile360({
                           Zona Kawasan Industri
                         </p>
                         <p className="mt-1 font-medium text-[#0F172A]">
-                          {occ.zoneBlock}
+                          {isLocationZoneUnset(occ.zoneBlock) ? (
+                            <span className="font-normal italic text-[#94A3B8]">
+                              Belum diisi
+                            </span>
+                          ) : (
+                            occ.zoneBlock
+                          )}
                         </p>
                       </div>
                       <div>
@@ -629,7 +643,15 @@ export function BisnisTenantProfile360({
                           Luas Lahan Total
                         </p>
                         <p className="mt-1 font-mono font-semibold text-[#0F172A] tabular-nums">
-                          {occ.areaSqm.toLocaleString("id-ID")} m&sup2;
+                          {isLocationAreaUnset(occ.areaSqm) ? (
+                            <span className="font-sans font-normal italic text-[#94A3B8]">
+                              Belum diisi
+                            </span>
+                          ) : (
+                            <>
+                              {occ.areaSqm.toLocaleString("id-ID")} m&sup2;
+                            </>
+                          )}
                         </p>
                       </div>
                       <div>

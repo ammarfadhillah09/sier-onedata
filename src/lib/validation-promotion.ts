@@ -294,15 +294,20 @@ export async function promoteApprovedValidation(
         });
 
     if (!existingLoc && resolvedKavling && canCreateLocation) {
+      const rawZone = readString(payload, ["zone_block", "zone"]);
+      const resolvedZone = rawZone && rawZone !== "-" ? rawZone : "-";
+      const rawArea =
+        typeof payload.area_sqm === "number"
+          ? payload.area_sqm
+          : Number(payload.area_sqm);
+      const resolvedArea =
+        Number.isFinite(rawArea) && rawArea > 0 ? rawArea : 0;
+
       const createdLoc = await tx.location.create({
         data: {
           sier_kavling_code: resolvedKavling,
-          zone_block:
-            readString(payload, ["zone_block"]) ?? "Kawasan Industri SIER",
-          area_sqm:
-            typeof payload.area_sqm === "number" && payload.area_sqm > 0
-              ? payload.area_sqm
-              : 4500,
+          zone_block: resolvedZone,
+          area_sqm: resolvedArea,
           occupancy_status:
             requestedOccupancy ??
             (tenant ? OccupancyStatus.OCCUPIED : OccupancyStatus.VACANT),
