@@ -11,12 +11,87 @@ import type {
   DivisionComplianceMetric,
 } from "@/types/frontend";
 
+export function formatReportPeriodLabel(date: Date = new Date()): string {
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+export function getRecentReportPeriods(
+  now: Date = new Date(),
+  count = 3
+): string[] {
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth();
+  const periods: string[] = [];
+  for (let i = 0; i < count; i++) {
+    periods.push(formatReportPeriodLabel(new Date(baseYear, baseMonth - i, 1)));
+  }
+  return periods;
+}
+
+export function formatTenantKavlingsForReport(
+  tenant: TenantDTO,
+  locations: LocationDTO[]
+): string {
+  const entries = new Map<string, string | undefined>();
+
+  const registerKavling = (code?: string | null, role?: string) => {
+    const clean = (code ?? "").trim().toUpperCase();
+    if (!clean) return;
+    if (!entries.has(clean) || (!entries.get(clean) && role)) {
+      entries.set(clean, role);
+    }
+  };
+
+  for (const occ of tenant.occupancies ?? []) {
+    if (occ.status !== "ACTIVE") continue;
+    const matchedLoc = locations.find((l) => l.id === occ.locationId);
+    const code = occ.location?.sier_kavling_code ?? matchedLoc?.sier_kavling_code;
+    registerKavling(code, occ.occupancyRole);
+  }
+
+  for (const loc of locations) {
+    for (const occ of loc.occupancies ?? []) {
+      if (occ.status !== "ACTIVE" || occ.tenantId !== tenant.id) continue;
+      registerKavling(loc.sier_kavling_code, occ.occupancyRole);
+    }
+  }
+
+  for (const embeddedLoc of tenant.locations ?? []) {
+    registerKavling(embeddedLoc.sier_kavling_code);
+  }
+
+  for (const loc of locations) {
+    const isLinked =
+      loc.tenant_ids?.includes(tenant.id) ||
+      loc.tenant_id === tenant.id ||
+      (loc.tenants ?? []).some((lt) => lt.id === tenant.id);
+    if (isLinked) {
+      registerKavling(loc.sier_kavling_code);
+    }
+  }
+
+  if (entries.size === 0) {
+    return "-";
+  }
+
+  return Array.from(entries.entries())
+    .map(([code, role]) => (role === "CO_TENANT" ? `${code} (Co-Tenant)` : code))
+    .join(", ");
+}
+
 function getLocalCode(
   tenant: TenantDTO,
   division: "BISNIS" | "ASET" | "UTILITAS"
 ): string {
   return (
-    tenant.code_mappings?.find((m) => m.division === division)?.local_code ?? "-"
+    tenant.code_mappings?.find(
+      (m) => m.division.toUpperCase() === division
+    )?.local_code ?? "-"
   );
 }
 
@@ -28,15 +103,17 @@ export function computeExportStats(
   locations: LocationDTO[],
   validations: ValidationGateDTO[]
 ): DashboardStats {
-  const totalActiveTenants = tenants.filter((t) => t.status === "ACTIVE").length;
-  const totalKavlings = locations.length;
-  const occupiedKavlings = locations.filter((l) => {
+  const activeTenants = tenants.filter((t) => t.status === "ACTIVE");
+  const activeLocations = locations.filter((l) => l.is_active !== false);
+  const totalActiveTenants = activeTenants.length;
+  const totalKavlings = activeLocations.length;
+  const occupiedKavlings = activeLocations.filter((l) => {
     const activeOccs = (l.occupancies ?? []).filter(
       (o) => o.status === "ACTIVE"
     );
     return l.occupancies ? activeOccs.length > 0 : l.occupancy_status === "OCCUPIED";
   }).length;
-  const reservedKavlings = locations.filter(
+  const reservedKavlings = activeLocations.filter(
     (l) => l.occupancy_status === "RESERVED"
   ).length;
   const vacantKavlings = Math.max(
@@ -78,15 +155,15 @@ export function computeExportStats(
   ];
 
   const divisionCompliance: DivisionComplianceMetric[] = divisions.map((d) => {
-    const totalCount = Math.max(tenants.length, 1);
-    const mappedCount = tenants.filter((t) =>
+    const totalCount = Math.max(activeTenants.length, 1);
+    const mappedCount = activeTenants.filter((t) =>
       (t.code_mappings ?? []).some((m) => m.division === d.key)
     ).length;
     const pendingPenalty = pendingValidations.filter(
       (v) => v.source_division === d.key
     ).length;
     const rawScore =
-      tenants.length === 0
+      activeTenants.length === 0
         ? 0
         : Math.round(
             (Math.max(0, mappedCount - pendingPenalty * 0.5) / totalCount) * 100
@@ -97,20 +174,20 @@ export function computeExportStats(
       divisionKey: d.key,
       score: Math.min(100, Math.max(0, rawScore)),
       validCount: mappedCount,
-      totalCount: tenants.length,
+      totalCount: activeTenants.length,
       target: 80,
     };
   });
 
   const avgDivScore =
-    tenants.length === 0
+    activeTenants.length === 0
       ? 0
       : divisionCompliance.reduce((acc, d) => acc + d.score, 0) /
         divisionCompliance.length;
 
   return {
     totalActiveTenants,
-    totalTenants: tenants.length,
+    totalTenants: activeTenants.length,
     totalKavlings,
     occupiedKavlings,
     reservedKavlings,
@@ -135,6 +212,13 @@ export function buildDashboardExcelWorkbook(
   complianceData: DivisionComplianceMetric[]
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
+  const activeUtilitiesCount = utilities.filter(
+    (u) => u.is_active !== false
+  ).length;
+  const inactiveUtilitiesCount = Math.max(
+    0,
+    utilities.length - activeUtilitiesCount
+  );
 
   // Sheet 1: Ringkasan Eksekutif
   const summarySheet = XLSX.utils.json_to_sheet([
@@ -159,6 +243,14 @@ export function buildDashboardExcelWorkbook(
       Keterangan: "Pemeriksaan silang kavling & normalisasi nama PT",
     },
     {
+      Metrik: "Total Layanan Utilitas Terdaftar",
+      Nilai: `${activeUtilitiesCount} Meter Aktif`,
+      Keterangan:
+        inactiveUtilitiesCount > 0
+          ? `${activeUtilitiesCount} Aktif | ${inactiveUtilitiesCount} Non-Aktif (Air Industri, Listrik, IPAL)`
+          : "Air Industri, Listrik, dan IPAL terikat ID Tenant & Kavling",
+    },
+    {
       Metrik: "Efisiensi Waktu Rekap Bulanan",
       Nilai: "72 Jam (3 Hari) -> < 12 Jam",
       Keterangan: "Penghematan waktu rekap sebesar 83,3%",
@@ -174,21 +266,7 @@ export function buildDashboardExcelWorkbook(
 
   // Sheet 2: Master Tenant (No Keuangan / SDM columns)
   const tenantRows = tenants.map((t) => {
-    const linkedLocations =
-      t.locations && t.locations.length > 0
-        ? t.locations
-        : locations.filter(
-            (l) =>
-              l.tenant_ids?.includes(t.id) ||
-              l.tenant_id === t.id ||
-              (l.tenants ?? []).some((lt) => lt.id === t.id)
-          );
-    const kavlingDisplay =
-      linkedLocations.length > 0
-        ? Array.from(
-            new Set(linkedLocations.map((l) => l.sier_kavling_code))
-          ).join(", ")
-        : "-";
+    const kavlingDisplay = formatTenantKavlingsForReport(t, locations);
     return {
       "ID Tenant Induk": t.sier_tenant_code,
       "Nama Perusahaan Baku": t.legal_name,
@@ -258,6 +336,7 @@ export function buildDashboardExcelWorkbook(
     "Kode Kavling": u.location?.sier_kavling_code ?? "-",
     "Pemakaian Bulanan": u.monthly_usage,
     "Periode Tagih": u.billing_period,
+    Status: u.is_active === false ? "Non-Aktif" : "Aktif",
   }));
   const utilitySheet = XLSX.utils.json_to_sheet(utilityRows);
   utilitySheet["!cols"] = [

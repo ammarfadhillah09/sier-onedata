@@ -153,10 +153,12 @@ export function getTenantDivisionCode(
   sourceTenants: TenantDTO[]
 ): string {
   if (!tenantId) return "";
+  const targetDiv = division.toUpperCase();
   return (
     sourceTenants
       .find((t) => t.id === tenantId)
-      ?.code_mappings?.find((m) => m.division === division)?.local_code ?? ""
+      ?.code_mappings?.find((m) => m.division.toUpperCase() === targetDiv)
+      ?.local_code ?? ""
   );
 }
 
@@ -168,10 +170,14 @@ export function getLocationAsetCodes(
   const codes: string[] = [];
 
   for (const tenantId of getLocationTenantIds(loc)) {
-    const code = getTenantDivisionCode(tenantId, "ASET", tenants).trim();
-    if (code && !seen.has(code)) {
-      seen.add(code);
-      codes.push(code);
+    const tenant = tenants.find((t) => t.id === tenantId);
+    for (const mapping of tenant?.code_mappings ?? []) {
+      if (mapping.division.toUpperCase() !== "ASET") continue;
+      const code = mapping.local_code.trim();
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        codes.push(code);
+      }
     }
   }
 

@@ -136,6 +136,7 @@ export async function POST(req: NextRequest) {
             existingActiveOccupancies,
             existingUtilities,
             activeValidationRules,
+            existingPendingGates,
           ] = await Promise.all([
             tx.tenant.findMany(),
             tx.location.findMany(),
@@ -163,6 +164,23 @@ export async function POST(req: NextRequest) {
             }),
             tx.validationRule.findMany({
               where: { is_active: true },
+            }),
+            tx.validationGate.findMany({
+              where: {
+                status: ValidationStatus.PENDING,
+                conflict_type: {
+                  in: [
+                    ConflictType.MULTI_TENANT_KAVLING,
+                    ConflictType.DOUBLE_KAVLING,
+                    ConflictType.FORMAT_MISMATCH,
+                  ],
+                },
+              },
+              select: {
+                id: true,
+                conflict_type: true,
+                payload_json: true,
+              },
             }),
           ]);
 
@@ -235,6 +253,7 @@ export async function POST(req: NextRequest) {
           }
 
           type CachedCodeMapping = {
+            id: string;
             tenant_id: string;
             division: Division;
             local_code: string;
@@ -244,7 +263,13 @@ export async function POST(req: NextRequest) {
           for (const m of existingCodeMappings) {
             codeMappingsByDivCode.set(
               `${m.division}::${m.local_code.trim().toUpperCase()}`,
-              m
+              {
+                id: m.id,
+                tenant_id: m.tenant_id,
+                division: m.division,
+                local_code: m.local_code,
+                local_name_alias: m.local_name_alias,
+              }
             );
           }
 
@@ -302,6 +327,15 @@ export async function POST(req: NextRequest) {
             string,
             Prisma.CodeMappingCreateManyInput
           >();
+          const codeMappingsToUpdate = new Map<
+            string,
+            {
+              id: string;
+              tenant_id: string;
+              local_code: string;
+              local_name_alias: string;
+            }
+          >();
           const newOccupanciesToCreate: Prisma.LocationOccupancyCreateManyInput[] =
             [];
           const utilityRecordsToCreate: Prisma.UtilityRecordCreateManyInput[] =
@@ -312,6 +346,29 @@ export async function POST(req: NextRequest) {
 
           const queuedMultiTenantKeys = new Set<string>();
           const queuedFormatMismatchKeys = new Set<string>();
+
+          for (const pendingGate of existingPendingGates) {
+            const pObj =
+              pendingGate.payload_json &&
+              typeof pendingGate.payload_json === "object" &&
+              !Array.isArray(pendingGate.payload_json)
+                ? (pendingGate.payload_json as Record<string, unknown>)
+                : {};
+            if (pendingGate.conflict_type === ConflictType.MULTI_TENANT_KAVLING) {
+              const pTenantId = readPayloadString(pObj, ["tenant_id"]);
+              const pLocId = readPayloadString(pObj, ["location_id"]);
+              const pKavCode = readPayloadString(pObj, [
+                "sier_kavling_code",
+                "kode_kavling",
+              ])?.toUpperCase();
+              if (pTenantId && pLocId) {
+                queuedMultiTenantKeys.add(`${pLocId}::${pTenantId}`);
+              }
+              if (pTenantId && pKavCode) {
+                queuedMultiTenantKeys.add(`${pKavCode}::${pTenantId}`);
+              }
+            }
+          }
 
           const now = new Date();
           const currentYear = now.getFullYear();
@@ -326,13 +383,27 @@ export async function POST(req: NextRequest) {
             standardName: string,
             canonicalKey: string,
             division: Division,
-            kodeLokal: string
+            kodeLokal: string,
+            rawName?: string
           ): CachedTenant | undefined => {
             if (standardName) {
               const byLower = tenantsByLowerName.get(
                 standardName.toLowerCase()
               );
               if (byLower) return byLower;
+            }
+            if (rawName) {
+              const byRawLower = tenantsByLowerName.get(
+                rawName.trim().toLowerCase()
+              );
+              if (byRawLower) return byRawLower;
+              const rawCanon = canonicalizeCompanyName(rawName).canonicalKey;
+              if (rawCanon) {
+                const byRawCanon = tenantsByCanonicalKey.get(
+                  rawCanon.toLowerCase()
+                );
+                if (byRawCanon) return byRawCanon;
+              }
             }
             if (canonicalKey) {
               const byCanon = tenantsByCanonicalKey.get(
@@ -342,7 +413,7 @@ export async function POST(req: NextRequest) {
             }
             if (kodeLokal) {
               const mapped = codeMappingsByDivCode.get(
-                `${division}::${kodeLokal.toUpperCase()}`
+                `${division}::${kodeLokal.trim().toUpperCase()}`
               );
               if (mapped) {
                 return tenantsById.get(mapped.tenant_id);
@@ -357,20 +428,45 @@ export async function POST(req: NextRequest) {
             kodeLokal: string,
             aliasName: string
           ) => {
-            if (!kodeLokal) return;
-            const mapKey = `${division}::${kodeLokal.toUpperCase()}`;
-            if (codeMappingsByDivCode.has(mapKey)) {
-              // Preserve existing mapping without overwriting manual UI edits
+            const normalizedCode = kodeLokal.trim().toUpperCase();
+            if (!normalizedCode) return;
+            const mapKey = `${division}::${normalizedCode}`;
+            const existing = codeMappingsByDivCode.get(mapKey);
+            if (existing) {
+              if (existing.tenant_id === tenantId) {
+                // Preserve existing mapping without overwriting manual UI edits
+                return;
+              }
+              if (existing.id) {
+                codeMappingsToUpdate.set(mapKey, {
+                  id: existing.id,
+                  tenant_id: tenantId,
+                  local_code: normalizedCode,
+                  local_name_alias: aliasName,
+                });
+                codeMappingsByDivCode.set(mapKey, {
+                  ...existing,
+                  tenant_id: tenantId,
+                  local_code: normalizedCode,
+                  local_name_alias: aliasName,
+                });
+              }
               return;
             }
             const payload: Prisma.CodeMappingCreateManyInput = {
               tenant_id: tenantId,
               division,
-              local_code: kodeLokal,
+              local_code: normalizedCode,
               local_name_alias: aliasName,
             };
             pendingNewMappings.set(mapKey, payload);
-            codeMappingsByDivCode.set(mapKey, payload);
+            codeMappingsByDivCode.set(mapKey, {
+              id: "",
+              tenant_id: tenantId,
+              division,
+              local_code: normalizedCode,
+              local_name_alias: aliasName,
+            });
           };
 
           const markLocationOccupied = (loc: CachedLocation) => {
@@ -410,9 +506,14 @@ export async function POST(req: NextRequest) {
             const contractNum = `KTR-${currentYear}-${tenant.sier_tenant_code.slice(-3)}-${loc.sier_kavling_code}`;
 
             if (otherActive) {
-              const mtKey = `${loc.id}::${tenant.id}`;
-              if (!queuedMultiTenantKeys.has(mtKey)) {
-                queuedMultiTenantKeys.add(mtKey);
+              const mtIdKey = `${loc.id}::${tenant.id}`;
+              const mtKavKey = `${loc.sier_kavling_code.toUpperCase()}::${tenant.id}`;
+              if (
+                !queuedMultiTenantKeys.has(mtIdKey) &&
+                !queuedMultiTenantKeys.has(mtKavKey)
+              ) {
+                queuedMultiTenantKeys.add(mtIdKey);
+                queuedMultiTenantKeys.add(mtKavKey);
                 multiTenantQueued++;
                 validationGatesToCreate.push({
                   submitted_by: auth.user.id,
@@ -427,7 +528,8 @@ export async function POST(req: NextRequest) {
                     proposed_tenant_code: tenant.sier_tenant_code,
                     proposed_tenant_name: tenant.legal_name,
                     contract_number: contractNum,
-                    local_code: kodeLokal,
+                    local_code: kodeLokal.trim().toUpperCase(),
+                    source_division: sourceDivision,
                     row_status: rawStatus,
                     assigned_division: "ASET",
                   } as unknown as Prisma.InputJsonObject,
@@ -581,7 +683,8 @@ export async function POST(req: NextRequest) {
                 standardName,
                 canonicalKey,
                 Division.BISNIS,
-                kodeLokal
+                kodeLokal,
+                rawTenantName
               );
 
               if (!tenant) {
@@ -693,7 +796,8 @@ export async function POST(req: NextRequest) {
                 standardName,
                 canonicalKey,
                 Division.ASET,
-                kodeLokal
+                kodeLokal,
+                rawTenantName
               );
 
               if (existingTenant) {
@@ -731,7 +835,8 @@ export async function POST(req: NextRequest) {
                 standardName,
                 canonicalKey,
                 Division.UTILITAS,
-                kodeLokal
+                kodeLokal,
+                rawTenantName
               );
 
               if (!existingTenant) {
@@ -863,6 +968,19 @@ export async function POST(req: NextRequest) {
             });
           }
 
+          if (codeMappingsToUpdate.size > 0) {
+            for (const upd of codeMappingsToUpdate.values()) {
+              await tx.codeMapping.update({
+                where: { id: upd.id },
+                data: {
+                  tenant_id: upd.tenant_id,
+                  local_code: upd.local_code,
+                  local_name_alias: upd.local_name_alias,
+                },
+              });
+            }
+          }
+
           if (newOccupanciesToCreate.length > 0) {
             await tx.locationOccupancy.createMany({
               data: newOccupanciesToCreate,
@@ -901,6 +1019,7 @@ export async function POST(req: NextRequest) {
               locations_baru: locationsToCreate.length,
               occupancies_baru: newOccupanciesToCreate.length,
               code_mappings_baru: pendingNewMappings.size,
+              code_mappings_diperbarui: codeMappingsToUpdate.size,
               utility_records_baru: utilityRecordsToCreate.length,
               utilitas_belum_tertaut_dilewati: unlinkedUtilitySkipped,
               multi_tenant_pending: multiTenantQueued,

@@ -554,7 +554,12 @@ export function BisnisValidationGateView() {
         contractOverrides: contractInputs,
       });
       setBanner({
-        type: "success",
+        type:
+          res.approvedCount === 0
+            ? "error"
+            : res.skippedCount > 0
+              ? "info"
+              : "success",
         text:
           res.message ||
           `${res.approvedCount} tiket berhasil disetujui massal dan dicatat ke Audit Log.`,

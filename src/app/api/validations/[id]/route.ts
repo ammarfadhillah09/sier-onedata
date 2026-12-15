@@ -7,8 +7,9 @@ import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
 import {
   ensureDefaultUtilityRecordInTx,
   isUtilityLocalCode,
-  normalizeRowDivision,
+  resolveCodeMappingDivision,
 } from "@/lib/utility-defaults";
+import { canonicalizeCompanyName } from "@/lib/validationEngine";
 import {
   promoteApprovedValidation,
   type ValidationPromotionSummary,
@@ -151,13 +152,14 @@ export async function PATCH(
           ""
         ).toUpperCase();
 
-        const location = locationId
+        let location = locationId
           ? await tx.location.findUnique({ where: { id: locationId } })
-          : kavCode
-            ? await tx.location.findUnique({
-                where: { sier_kavling_code: kavCode },
-              })
-            : null;
+          : null;
+        if (!location && kavCode) {
+          location = await tx.location.findUnique({
+            where: { sier_kavling_code: kavCode },
+          });
+        }
 
         if (!location) {
           throw new Error(
@@ -179,15 +181,49 @@ export async function PATCH(
         let tenant = tenantId
           ? await tx.tenant.findUnique({ where: { id: tenantId } })
           : null;
+        if (!tenant && tenantName) {
+          tenant = await tx.tenant.findFirst({
+            where: { legal_name: { equals: tenantName, mode: "insensitive" } },
+          });
+        }
+        if (!tenant && tenantName) {
+          const standardName = canonicalizeCompanyName(tenantName).standardName;
+          if (
+            standardName &&
+            standardName.toLowerCase() !== tenantName.toLowerCase()
+          ) {
+            tenant = await tx.tenant.findFirst({
+              where: {
+                legal_name: { equals: standardName, mode: "insensitive" },
+              },
+            });
+          }
+        }
         if (!tenant && tenantCode) {
           tenant = await tx.tenant.findUnique({
             where: { sier_tenant_code: tenantCode },
           });
         }
         if (!tenant && tenantName) {
-          tenant = await tx.tenant.findFirst({
-            where: { legal_name: { equals: tenantName, mode: "insensitive" } },
-          });
+          const targetKey = canonicalizeCompanyName(tenantName).canonicalKey;
+          if (targetKey) {
+            const allTenants = await tx.tenant.findMany({
+              select: {
+                id: true,
+                sier_tenant_code: true,
+                legal_name: true,
+              },
+            });
+            const matched = allTenants.find(
+              (t) =>
+                canonicalizeCompanyName(t.legal_name).canonicalKey === targetKey
+            );
+            if (matched) {
+              tenant = await tx.tenant.findUnique({
+                where: { id: matched.id },
+              });
+            }
+          }
         }
 
         if (!tenant) {
@@ -242,43 +278,44 @@ export async function PATCH(
         });
 
         const localCode = readPayloadStr(payload, ["local_code", "kode_lokal"]);
+        const normalizedLocalCode = localCode?.trim().toUpperCase();
         const rawStatus = readPayloadStr(payload, ["row_status", "status"]);
-        const mappedDiv = normalizeRowDivision(
-          existing.source_division,
-          localCode
+        const mappedDiv = resolveCodeMappingDivision(
+          normalizedLocalCode,
+          readPayloadStr(payload, ["source_division"]) ??
+            existing.source_division
         );
 
-        if (localCode && mappedDiv) {
-          const existingMap = await tx.codeMapping.findUnique({
+        if (normalizedLocalCode && mappedDiv) {
+          await tx.codeMapping.upsert({
             where: {
               division_local_code: {
                 division: mappedDiv,
-                local_code: localCode,
+                local_code: normalizedLocalCode,
               },
             },
-            select: { id: true },
+            update: {
+              tenant_id: tenant.id,
+              local_name_alias: tenantName ?? tenant.legal_name,
+            },
+            create: {
+              tenant_id: tenant.id,
+              division: mappedDiv,
+              local_code: normalizedLocalCode,
+              local_name_alias: tenantName ?? tenant.legal_name,
+            },
           });
-          if (!existingMap) {
-            await tx.codeMapping.create({
-              data: {
-                tenant_id: tenant.id,
-                division: mappedDiv,
-                local_code: localCode,
-                local_name_alias: tenantName ?? tenant.legal_name,
-              },
-            });
-          }
         }
 
         let autoCreatedMeter: string | null = null;
         if (
           existing.source_division === Role.UTILITAS ||
-          isUtilityLocalCode(localCode)
+          isUtilityLocalCode(normalizedLocalCode)
         ) {
           autoCreatedMeter = await ensureDefaultUtilityRecordInTx(tx, {
             tenantId: tenant.id,
             locationId: location.id,
-            localCode,
+            localCode: normalizedLocalCode,
             tenantCode: tenant.sier_tenant_code,
             kavlingCode: location.sier_kavling_code,
             rawStatus,

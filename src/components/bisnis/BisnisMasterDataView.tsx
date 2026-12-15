@@ -163,14 +163,29 @@ export function BisnisMasterDataView() {
     [utilities]
   );
 
-  const totalCodeMappings = useMemo(
-    () =>
-      activeTenantsList.reduce(
-        (sum, t) => sum + (t.code_mappings?.length ?? 0),
-        0
-      ),
-    [activeTenantsList]
-  );
+  const scopedTenantsList = useMemo(() => {
+    if (archiveFilter === "ACTIVE") return activeTenantsList;
+    if (archiveFilter === "ARCHIVED") {
+      return tenants.filter((t) => t.status !== "ACTIVE");
+    }
+    return tenants;
+  }, [tenants, activeTenantsList, archiveFilter]);
+
+  const scopedLocationsList = useMemo(() => {
+    if (archiveFilter === "ACTIVE") return activeLocationsList;
+    if (archiveFilter === "ARCHIVED") {
+      return locations.filter((l) => l.is_active === false);
+    }
+    return locations;
+  }, [locations, activeLocationsList, archiveFilter]);
+
+  const scopedUtilitiesList = useMemo(() => {
+    if (archiveFilter === "ACTIVE") return activeUtilitiesList;
+    if (archiveFilter === "ARCHIVED") {
+      return utilities.filter((u) => u.is_active === false);
+    }
+    return utilities;
+  }, [utilities, activeUtilitiesList, archiveFilter]);
 
   const filteredTenants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -197,6 +212,15 @@ export function BisnisMasterDataView() {
       );
     });
   }, [tenants, locations, search, archiveFilter]);
+
+  const totalCodeMappings = useMemo(
+    () =>
+      filteredTenants.reduce(
+        (sum, t) => sum + (t.code_mappings?.length ?? 0),
+        0
+      ),
+    [filteredTenants]
+  );
 
   const filteredLocations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -375,7 +399,13 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Tenant ({activeTenantsList.length})</span>
+              <span>
+                Master Tenant (
+                {activeTab === "tenants"
+                  ? scopedTenantsList.length
+                  : activeTenantsList.length}
+                )
+              </span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowTenantWrite
@@ -396,7 +426,13 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Lokasi / Kavling ({activeLocationsList.length})</span>
+              <span>
+                Master Lokasi / Kavling (
+                {activeTab === "locations"
+                  ? scopedLocationsList.length
+                  : activeLocationsList.length}
+                )
+              </span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowLocationWrite
@@ -417,7 +453,13 @@ export function BisnisMasterDataView() {
                   : "border-transparent text-[#64748B] hover:text-[#0F172A]"
               }`}
             >
-              <span>Master Utilitas ({activeUtilitiesList.length})</span>
+              <span>
+                Master Utilitas (
+                {activeTab === "utilities"
+                  ? scopedUtilitiesList.length
+                  : activeUtilitiesList.length}
+                )
+              </span>
               <span
                 className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                   allowUtilityWrite
@@ -474,7 +516,7 @@ export function BisnisMasterDataView() {
                   {activeTab === "locations" && (
                     <>
                       <option value="ALL">
-                        Okupansi: Semua ({activeLocationsList.length})
+                        Okupansi: Semua ({scopedLocationsList.length})
                       </option>
                       <option value="OCCUPIED">OCCUPIED</option>
                       <option value="RESERVED">RESERVED</option>
@@ -484,7 +526,7 @@ export function BisnisMasterDataView() {
                   {activeTab === "utilities" && (
                     <>
                       <option value="ALL">
-                        Layanan: Semua ({activeUtilitiesList.length})
+                        Layanan: Semua ({scopedUtilitiesList.length})
                       </option>
                       <option value="WATER">Air Industri (WATER)</option>
                       <option value="ELECTRICITY">Listrik (ELECTRICITY)</option>

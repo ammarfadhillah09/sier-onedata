@@ -49,7 +49,10 @@ export function canonicalizeCompanyName(raw: string): {
 
   let core = trimmed
     .replace(/^pt\.?\s+/i, "")
+    .replace(/(?:\s*,?\s*\bpt\.?)$/i, "")
     .replace(FREE_SUFFIX_REGEX, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/[-–—,\s]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -166,9 +169,13 @@ export function parseExcelFile(buffer: ArrayBuffer): {
 
   const colIdx = {
     divisi: headers.findIndex((h) => h.toLowerCase().includes("divisi")),
-    kodeLokal: headers.findIndex((h) => h.toLowerCase().includes("kode lokal")),
+    kodeLokal: headers.findIndex((h) =>
+      h.toLowerCase().replace(/_/g, " ").includes("kode lokal")
+    ),
     namaTenant: headers.findIndex((h) => h.toLowerCase().includes("nama")),
-    kodeKavling: headers.findIndex((h) => h.toLowerCase().includes("kavling")),
+    kodeKavling: headers.findIndex((h) =>
+      h.toLowerCase().replace(/_/g, " ").includes("kavling")
+    ),
     status: headers.findIndex((h) => h.toLowerCase().includes("status")),
     areaSqm: headers.findIndex((h) => {
       const low = h.toLowerCase();

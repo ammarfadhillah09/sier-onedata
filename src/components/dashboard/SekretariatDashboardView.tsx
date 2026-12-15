@@ -9,6 +9,10 @@ import {
 } from "@/components/dashboard/DashboardKpiCard";
 import { ReportPreviewModal } from "@/components/dashboard/ReportPreviewModal";
 import { useData } from "@/context/DataContext";
+import {
+  formatReportPeriodLabel,
+  getRecentReportPeriods,
+} from "@/lib/excel-workbook";
 import { exportDashboardExcel, exportDashboardPdf } from "@/lib/exporters";
 
 export function SekretariatDashboardView() {
@@ -23,7 +27,8 @@ export function SekretariatDashboardView() {
     error,
   } = useData();
 
-  const [period, setPeriod] = useState("November 2026");
+  const periodOptions = useMemo(() => getRecentReportPeriods(), []);
+  const [period, setPeriod] = useState<string>(() => formatReportPeriodLabel());
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -106,7 +111,12 @@ export function SekretariatDashboardView() {
       utilities,
       dashboardStats,
       dashboardStats.divisionCompliance,
-      { includeSummary, includeCompliance, includeTenants }
+      {
+        includeSummary,
+        includeCompliance,
+        includeTenants,
+        periodLabel: period,
+      }
     );
     setExportMessage("Berhasil mengunduh SIER-OneData_Laporan_Eksekutif.pdf");
     setTimeout(() => setExportMessage(null), 3500);
@@ -142,9 +152,11 @@ export function SekretariatDashboardView() {
             aria-label="Pilih periode laporan"
             className="whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#0F172A] focus:border-[#0F3D68] focus:outline-none"
           >
-            <option value="November 2026">November 2026</option>
-            <option value="Oktober 2026">Oktober 2026</option>
-            <option value="Desember 2026">Desember 2026</option>
+            {periodOptions.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
           </select>
 
           <button
@@ -344,8 +356,18 @@ export function SekretariatDashboardView() {
           includeTenants={includeTenants}
           onIncludeTenantsChange={setIncludeTenants}
           tenantsCount={activeTenants.length}
+          inactiveTenantsCount={Math.max(
+            0,
+            tenants.length - activeTenants.length
+          )}
           locationsCount={activeLocations.length}
           utilitiesCount={activeUtilities.length}
+          inactiveUtilitiesCount={Math.max(
+            0,
+            utilities.length - activeUtilities.length
+          )}
+          tenants={tenants}
+          locations={locations}
           onClose={() => setReportModalOpen(false)}
           onConfirm={handleConfirmReportModal}
         />

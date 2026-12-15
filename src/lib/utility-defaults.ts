@@ -78,6 +78,23 @@ export function normalizeRowDivision(
 }
 
 /**
+ * Resolves the `Division` for a `CodeMapping` row by prioritizing explicit
+ * local code prefixes (`AST-`, `UT-`/`UTL-`, `T-`/`CRM-`) before falling back
+ * to the submitted division label.
+ */
+export function resolveCodeMappingDivision(
+  localCode?: string | null,
+  fallbackDivision?: unknown
+): Division | null {
+  const code = (localCode ?? "").trim().toUpperCase();
+  if (/^AST-/.test(code)) return Division.ASET;
+  if (/^UTL?-/.test(code)) return Division.UTILITAS;
+  if (/^(T-|CRM-)/.test(code)) return Division.BISNIS;
+
+  return normalizeRowDivision(fallbackDivision, localCode);
+}
+
+/**
  * Builds a deterministic, collision-free meter number for auto-created
  * UtilityRecord rows (e.g. `UT-01` -> `MTR-ELC-UT-01`).
  */

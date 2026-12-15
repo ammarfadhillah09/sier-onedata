@@ -11,8 +11,9 @@ import { getRoleLabel, getValidationAuthorityRole } from "@/lib/rbac";
 import {
   ensureDefaultUtilityRecordInTx,
   isUtilityLocalCode,
-  normalizeRowDivision,
+  resolveCodeMappingDivision,
 } from "@/lib/utility-defaults";
+import { canonicalizeCompanyName } from "@/lib/validationEngine";
 import { promoteApprovedValidation } from "@/lib/validation-promotion";
 import type {
   ApiResponse,
@@ -147,7 +148,7 @@ export async function POST(req: NextRequest) {
         const resolvedMultiTenantIds: string[] = [];
         const approvedStandardIds: string[] = [];
         const approvedIds: string[] = [];
-        let skippedCount = uniqueIds.length - authorizedGates.length;
+        const skippedCount = uniqueIds.length - authorizedGates.length;
 
         for (const gate of authorizedGates) {
           const payload = parsePayloadObj(gate.payload_json);
@@ -159,13 +160,14 @@ export async function POST(req: NextRequest) {
               ""
             ).toUpperCase();
 
-            const location = locationId
+            let location = locationId
               ? await tx.location.findUnique({ where: { id: locationId } })
-              : kavCode
-                ? await tx.location.findUnique({
-                    where: { sier_kavling_code: kavCode },
-                  })
-                : null;
+              : null;
+            if (!location && kavCode) {
+              location = await tx.location.findUnique({
+                where: { sier_kavling_code: kavCode },
+              });
+            }
 
             const tenantId = readPayloadStr(payload, ["tenant_id"]);
             const tenantCode = readPayloadStr(payload, [
@@ -181,11 +183,6 @@ export async function POST(req: NextRequest) {
             let tenant = tenantId
               ? await tx.tenant.findUnique({ where: { id: tenantId } })
               : null;
-            if (!tenant && tenantCode) {
-              tenant = await tx.tenant.findUnique({
-                where: { sier_tenant_code: tenantCode },
-              });
-            }
             if (!tenant && tenantName) {
               tenant = await tx.tenant.findFirst({
                 where: {
@@ -193,10 +190,58 @@ export async function POST(req: NextRequest) {
                 },
               });
             }
+            if (!tenant && tenantName) {
+              const standardName =
+                canonicalizeCompanyName(tenantName).standardName;
+              if (
+                standardName &&
+                standardName.toLowerCase() !== tenantName.toLowerCase()
+              ) {
+                tenant = await tx.tenant.findFirst({
+                  where: {
+                    legal_name: { equals: standardName, mode: "insensitive" },
+                  },
+                });
+              }
+            }
+            if (!tenant && tenantCode) {
+              tenant = await tx.tenant.findUnique({
+                where: { sier_tenant_code: tenantCode },
+              });
+            }
+            if (!tenant && tenantName) {
+              const targetKey =
+                canonicalizeCompanyName(tenantName).canonicalKey;
+              if (targetKey) {
+                const allTenants = await tx.tenant.findMany({
+                  select: {
+                    id: true,
+                    sier_tenant_code: true,
+                    legal_name: true,
+                  },
+                });
+                const matched = allTenants.find(
+                  (t) =>
+                    canonicalizeCompanyName(t.legal_name).canonicalKey ===
+                    targetKey
+                );
+                if (matched) {
+                  tenant = await tx.tenant.findUnique({
+                    where: { id: matched.id },
+                  });
+                }
+              }
+            }
 
-            if (!location || !tenant) {
-              skippedCount += 1;
-              continue;
+            if (!location) {
+              throw new Error(
+                `Kavling '${kavCode || locationId || gate.id}' tidak ditemukan di Master Lokasi.`
+              );
+            }
+            if (!tenant) {
+              throw new Error(
+                `Tenant pengaju '${tenantName ?? tenantCode ?? tenantId ?? gate.id}' tidak ditemukan di Master Tenant.`
+              );
             }
 
             const overrideContract = contractOverrides[gate.id]?.trim();
@@ -209,28 +254,37 @@ export async function POST(req: NextRequest) {
               defaultContract ||
               `KTR-${currentYear}-${tenant.sier_tenant_code.slice(-3)}-${location.sier_kavling_code}`;
 
-            await tx.locationOccupancy.upsert({
+            const existingActiveOcc = await tx.locationOccupancy.findFirst({
               where: {
-                locationId_tenantId_contractNumber: {
+                locationId: location.id,
+                tenantId: tenant.id,
+                status: "ACTIVE",
+              },
+            });
+            if (!existingActiveOcc) {
+              await tx.locationOccupancy.upsert({
+                where: {
+                  locationId_tenantId_contractNumber: {
+                    locationId: location.id,
+                    tenantId: tenant.id,
+                    contractNumber,
+                  },
+                },
+                update: {
+                  occupancyRole: "CO_TENANT",
+                  status: "ACTIVE",
+                  endDate: null,
+                },
+                create: {
                   locationId: location.id,
                   tenantId: tenant.id,
                   contractNumber,
+                  occupancyRole: "CO_TENANT",
+                  status: "ACTIVE",
+                  startDate: now,
                 },
-              },
-              update: {
-                occupancyRole: "CO_TENANT",
-                status: "ACTIVE",
-                endDate: null,
-              },
-              create: {
-                locationId: location.id,
-                tenantId: tenant.id,
-                contractNumber,
-                occupancyRole: "CO_TENANT",
-                status: "ACTIVE",
-                startDate: now,
-              },
-            });
+              });
+            }
 
             if (location.occupancy_status !== OccupancyStatus.OCCUPIED) {
               await tx.location.update({
@@ -243,42 +297,43 @@ export async function POST(req: NextRequest) {
               "local_code",
               "kode_lokal",
             ]);
+            const normalizedLocalCode = localCode?.trim().toUpperCase();
             const rawStatus = readPayloadStr(payload, ["row_status", "status"]);
-            const mappedDiv = normalizeRowDivision(
-              gate.source_division,
-              localCode
+            const mappedDiv = resolveCodeMappingDivision(
+              normalizedLocalCode,
+              readPayloadStr(payload, ["source_division"]) ??
+                gate.source_division
             );
 
-            if (localCode && mappedDiv) {
-              const existingMap = await tx.codeMapping.findUnique({
+            if (normalizedLocalCode && mappedDiv) {
+              await tx.codeMapping.upsert({
                 where: {
                   division_local_code: {
                     division: mappedDiv,
-                    local_code: localCode,
+                    local_code: normalizedLocalCode,
                   },
                 },
-                select: { id: true },
+                update: {
+                  tenant_id: tenant.id,
+                  local_name_alias: tenantName ?? tenant.legal_name,
+                },
+                create: {
+                  tenant_id: tenant.id,
+                  division: mappedDiv,
+                  local_code: normalizedLocalCode,
+                  local_name_alias: tenantName ?? tenant.legal_name,
+                },
               });
-              if (!existingMap) {
-                await tx.codeMapping.create({
-                  data: {
-                    tenant_id: tenant.id,
-                    division: mappedDiv,
-                    local_code: localCode,
-                    local_name_alias: tenantName ?? tenant.legal_name,
-                  },
-                });
-              }
             }
 
             if (
               gate.source_division === Role.UTILITAS ||
-              isUtilityLocalCode(localCode)
+              isUtilityLocalCode(normalizedLocalCode)
             ) {
               await ensureDefaultUtilityRecordInTx(tx, {
                 tenantId: tenant.id,
                 locationId: location.id,
-                localCode,
+                localCode: normalizedLocalCode,
                 tenantCode: tenant.sier_tenant_code,
                 kavlingCode: location.sier_kavling_code,
                 rawStatus,

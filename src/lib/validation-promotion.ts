@@ -10,6 +10,7 @@ import { canonicalizeCompanyName } from "@/lib/validationEngine";
 import {
   ensureDefaultUtilityRecordInTx,
   isUtilityLocalCode,
+  resolveCodeMappingDivision,
   resolveRowIsActive,
   resolveTenantStatusFromRow,
 } from "@/lib/utility-defaults";
@@ -148,20 +149,10 @@ export async function promoteApprovedValidation(
     ? await tx.tenant.findUnique({ where: { id: payloadTenantId } })
     : null;
 
-  if (!tenant) {
+  if (!tenant && (standardName || rawTenantName || nibNpwp)) {
     tenant = await tx.tenant.findFirst({
       where: {
         OR: [
-          ...(rawTenantCode
-            ? [
-                {
-                  sier_tenant_code: {
-                    equals: rawTenantCode,
-                    mode: "insensitive" as const,
-                  },
-                },
-              ]
-            : []),
           ...(nibNpwp ? [{ nib_npwp: nibNpwp }] : []),
           ...(standardName
             ? [
@@ -188,6 +179,32 @@ export async function promoteApprovedValidation(
     });
   }
 
+  if (!tenant && rawTenantName) {
+    const targetKey = canonicalizeCompanyName(rawTenantName).canonicalKey;
+    if (targetKey) {
+      const allTenants = await tx.tenant.findMany({
+        select: { id: true, legal_name: true },
+      });
+      const matched = allTenants.find(
+        (t) => canonicalizeCompanyName(t.legal_name).canonicalKey === targetKey
+      );
+      if (matched) {
+        tenant = await tx.tenant.findUnique({ where: { id: matched.id } });
+      }
+    }
+  }
+
+  if (!tenant && rawTenantCode) {
+    tenant = await tx.tenant.findFirst({
+      where: {
+        sier_tenant_code: {
+          equals: rawTenantCode,
+          mode: "insensitive",
+        },
+      },
+    });
+  }
+
   if (!tenant && canCreateTenant && (standardName || rawTenantCode)) {
     const code =
       rawTenantCode && !rawTenantCode.toUpperCase().includes("NEW")
@@ -207,10 +224,13 @@ export async function promoteApprovedValidation(
 
   // 2. Upsert local division code mappings (single local_code and/or conflict peers)
   let mappingsUpserted = 0;
-  const localCode = readString(payload, ["local_code", "kode_lokal"]);
-  const sourceDiv =
-    asDivision(gate.source_division) ??
-    (isUtilityLocalCode(localCode) ? Division.UTILITAS : null);
+  const localCode = readString(payload, ["local_code", "kode_lokal"])
+    ?.trim()
+    .toUpperCase();
+  const sourceDiv = resolveCodeMappingDivision(
+    localCode,
+    readString(payload, ["source_division"]) ?? gate.source_division
+  );
 
   if (tenant && localCode && sourceDiv) {
     await tx.codeMapping.upsert({
@@ -236,9 +256,11 @@ export async function promoteApprovedValidation(
 
   if (tenant && rawPeers.length > 0) {
     for (const peer of rawPeers) {
-      const div = asDivision(peer.divisi);
       const peerLocalCode =
-        typeof peer.kodeLokal === "string" ? peer.kodeLokal.trim() : "";
+        typeof peer.kodeLokal === "string"
+          ? peer.kodeLokal.trim().toUpperCase()
+          : "";
+      const div = resolveCodeMappingDivision(peerLocalCode, peer.divisi);
       if (!div || !peerLocalCode) continue;
 
       await tx.codeMapping.upsert({

@@ -2,6 +2,8 @@
 
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
+import { formatTenantKavlingsForReport } from "@/lib/excel-workbook";
+import type { LocationDTO, TenantDTO } from "@/types/api";
 
 interface ReportPreviewModalProps {
   period: string;
@@ -14,8 +16,12 @@ interface ReportPreviewModalProps {
   includeTenants: boolean;
   onIncludeTenantsChange: (value: boolean) => void;
   tenantsCount: number;
+  inactiveTenantsCount?: number;
   locationsCount: number;
   utilitiesCount: number;
+  inactiveUtilitiesCount?: number;
+  tenants?: TenantDTO[];
+  locations?: LocationDTO[];
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -31,8 +37,12 @@ export function ReportPreviewModal({
   includeTenants,
   onIncludeTenantsChange,
   tenantsCount,
+  inactiveTenantsCount = 0,
   locationsCount,
   utilitiesCount,
+  inactiveUtilitiesCount = 0,
+  tenants,
+  locations,
   onClose,
   onConfirm,
 }: ReportPreviewModalProps) {
@@ -146,20 +156,74 @@ export function ReportPreviewModal({
                   />
                   <span className="font-medium text-[#0F172A]">
                     Direktori Master Tenant &amp; Mapping Kode Lokal (
-                    {tenantsCount} Entitas)
+                    {tenantsCount} Aktif
+                    {inactiveTenantsCount > 0
+                      ? ` • ${inactiveTenantsCount} Non-Aktif`
+                      : ""}
+                    )
                   </span>
                 </label>
               </div>
             </div>
           )}
 
+          {tenants &&
+            locations &&
+            (reportFormat === "xlsx" || includeTenants) && (
+              <div>
+                <p className="text-[12px] font-semibold text-[#0F172A] mb-2">
+                  Pratinjau Direktori Master Tenant ({tenantsCount} Aktif
+                  {inactiveTenantsCount > 0
+                    ? ` • ${inactiveTenantsCount} Non-Aktif`
+                    : ""}
+                  )
+                </p>
+                <div className="max-h-52 overflow-y-auto rounded-md border border-[#E2E8F0]">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="sticky top-0 bg-[#F8FAFC] text-[#64748B] font-semibold border-b border-[#E2E8F0]">
+                      <tr>
+                        <th className="px-3 py-2">ID Tenant</th>
+                        <th className="px-3 py-2">Nama Perusahaan</th>
+                        <th className="px-3 py-2">Kavling</th>
+                        <th className="px-3 py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {tenants.map((t) => (
+                        <tr key={t.id} className="hover:bg-[#F8FAFC]">
+                          <td className="px-3 py-1.5 font-mono font-semibold text-[#1E40AF] whitespace-nowrap">
+                            {t.sier_tenant_code}
+                          </td>
+                          <td className="px-3 py-1.5 text-[#0F172A]">
+                            {t.legal_name}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono text-[#334155]">
+                            {formatTenantKavlingsForReport(t, locations)}
+                          </td>
+                          <td className="px-3 py-1.5 whitespace-nowrap text-[#475569]">
+                            {t.status === "ACTIVE" ? "Aktif" : "Non-Aktif"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
           <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#334155]">
             <span className="tabular-nums">
-              Tenant: <strong className="text-[#0F172A]">{tenantsCount}</strong>{" "}
+              Tenant:{" "}
+              <strong className="text-[#0F172A]">{tenantsCount} Aktif</strong>{" "}
               &bull; Kavling:{" "}
               <strong className="text-[#0F172A]">{locationsCount}</strong>{" "}
               &bull; Utilitas:{" "}
-              <strong className="text-[#0F172A]">{utilitiesCount}</strong>
+              <strong className="text-[#0F172A]">
+                {utilitiesCount} Aktif
+                {inactiveUtilitiesCount > 0
+                  ? ` (${inactiveUtilitiesCount} Non-Aktif)`
+                  : ""}
+              </strong>
             </span>
             <span className="font-semibold text-[#15803D]">
               Keuangan &amp; SDM Terisolasi

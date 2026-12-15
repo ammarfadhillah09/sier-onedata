@@ -1,7 +1,11 @@
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { buildDashboardExcelWorkbook } from "@/lib/excel-workbook";
+import {
+  buildDashboardExcelWorkbook,
+  formatReportPeriodLabel,
+  formatTenantKavlingsForReport,
+} from "@/lib/excel-workbook";
 import {
   type AuditLookupInput,
   buildAuditLookup,
@@ -27,7 +31,9 @@ function getLocalCode(
   division: "BISNIS" | "ASET" | "UTILITAS"
 ): string {
   return (
-    tenant.code_mappings?.find((m) => m.division === division)?.local_code ?? "-"
+    tenant.code_mappings?.find(
+      (m) => m.division.toUpperCase() === division
+    )?.local_code ?? "-"
   );
 }
 
@@ -35,6 +41,7 @@ export interface DashboardPdfSections {
   includeSummary?: boolean;
   includeCompliance?: boolean;
   includeTenants?: boolean;
+  periodLabel?: string;
 }
 
 export function exportDashboardExcel(
@@ -67,6 +74,20 @@ export function exportDashboardPdf(
   }
 ): void {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const now = new Date();
+  const periodText =
+    sections.periodLabel?.trim() || formatReportPeriodLabel(now);
+  const activeUtilitiesCount = utilities.filter(
+    (u) => u.is_active !== false
+  ).length;
+  const inactiveUtilitiesCount = Math.max(
+    0,
+    utilities.length - activeUtilitiesCount
+  );
+  const activeTenantsCount = tenants.filter(
+    (t) => t.status === "ACTIVE"
+  ).length;
+  const inactiveTenantsCount = Math.max(0, tenants.length - activeTenantsCount);
 
   // Corporate Navy Banner
   doc.setFillColor(11, 74, 130);
@@ -80,7 +101,7 @@ export function exportDashboardPdf(
   doc.setFontSize(9);
   doc.setFont("helvetica", "normal");
   doc.text(
-    "Single Source of Truth Data Induk Lintas Divisi | Periode November 2026 | Modul Keuangan & SDM Terisolasi",
+    `Single Source of Truth Data Induk Lintas Divisi | Periode ${periodText} | Modul Keuangan & SDM Terisolasi`,
     14,
     21
   );
@@ -89,7 +110,7 @@ export function exportDashboardPdf(
   doc.setTextColor(51, 65, 85);
   doc.setFontSize(8.5);
   doc.text(
-    `Dicetak pada: ${new Date().toLocaleString("id-ID")} WIB   |   Efisiensi Rekap: 72 Jam -> < 12 Jam (83,3%)`,
+    `Dicetak pada: ${now.toLocaleString("id-ID")} WIB   |   Efisiensi Rekap: 72 Jam -> < 12 Jam (83,3%)`,
     14,
     38
   );
@@ -126,8 +147,10 @@ export function exportDashboardPdf(
         ],
         [
           "Total Layanan Utilitas Terdaftar",
-          `${utilities.length} Meter Aktif`,
-          "Air Industri, Listrik, dan IPAL terikat ID Tenant & Kavling",
+          `${activeUtilitiesCount} Meter Aktif`,
+          inactiveUtilitiesCount > 0
+            ? `${activeUtilitiesCount} Aktif | ${inactiveUtilitiesCount} Non-Aktif (Air Industri, Listrik, IPAL)`
+            : "Air Industri, Listrik, dan IPAL terikat ID Tenant & Kavling",
         ],
       ],
       theme: "grid",
@@ -187,7 +210,7 @@ export function exportDashboardPdf(
     doc.setFontSize(10.5);
     doc.setTextColor(11, 74, 130);
     doc.text(
-      "Direktori Master Tenant & Pemetaan Kode Lokal Lintas Divisi",
+      `Direktori Master Tenant & Pemetaan Kode Lokal Lintas Divisi (${activeTenantsCount} Aktif${inactiveTenantsCount > 0 ? ` • ${inactiveTenantsCount} Non-Aktif` : ""})`,
       14,
       cursorY
     );
@@ -205,18 +228,15 @@ export function exportDashboardPdf(
           "Status",
         ],
       ],
-      body: tenants.map((t) => {
-        const loc = locations.find((l) => l.tenant_id === t.id);
-        return [
-          t.sier_tenant_code,
-          t.legal_name,
-          loc?.sier_kavling_code ?? "-",
-          getLocalCode(t, "BISNIS"),
-          getLocalCode(t, "ASET"),
-          getLocalCode(t, "UTILITAS"),
-          t.status === "ACTIVE" ? "Aktif" : "Non-Aktif",
-        ];
-      }),
+      body: tenants.map((t) => [
+        t.sier_tenant_code,
+        t.legal_name,
+        formatTenantKavlingsForReport(t, locations),
+        getLocalCode(t, "BISNIS"),
+        getLocalCode(t, "ASET"),
+        getLocalCode(t, "UTILITAS"),
+        t.status === "ACTIVE" ? "Aktif" : "Non-Aktif",
+      ]),
       theme: "grid",
       headStyles: { fillColor: [11, 74, 130], textColor: 255, fontSize: 8.5 },
       bodyStyles: { fontSize: 8.5 },
